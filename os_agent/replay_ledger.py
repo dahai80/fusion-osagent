@@ -35,10 +35,12 @@ class ReplayLedger:
         self.path = path
         self._lock = threading.Lock()
         self._done: set[int] = set()
+        self._interrupted: set[int] = set()
         if path:
             try:
                 Path(path).parent.mkdir(parents=True, exist_ok=True)
                 if os.path.exists(path):
+                    claimed: set[int] = set()
                     with open(path, encoding="utf-8") as fh:
                         for line in fh:
                             line = line.strip()
@@ -46,10 +48,20 @@ class ReplayLedger:
                                 continue
                             try:
                                 rec = json.loads(line)
-                                if rec.get("key") == self.key and rec.get("status") == "done":
-                                    self._done.add(int(rec["seq"]))
-                            except json.JSONDecodeError:
+                                if rec.get("key") != self.key:
+                                    continue
+                                seq = int(rec["seq"])
+                                if rec.get("status") == "done":
+                                    self._done.add(seq)
+                                elif rec.get("status") == "in_progress":
+                                    claimed.add(seq)
+                            except (json.JSONDecodeError, KeyError, ValueError):
                                 continue
+                    # Crash-evidence (arXiv 2611.23353): a seq claimed but never
+                    # marked done means the previous run died mid-step — the
+                    # effect MAY have hit the target. Surfaced via interrupted()
+                    # so a resumed run can warn instead of concealing it.
+                    self._interrupted = claimed - self._done
             except OSError as e:
                 log.error("replay ledger load failed: %s — starting fresh", e)
                 self.path = None
@@ -57,6 +69,14 @@ class ReplayLedger:
     def completed(self) -> set[int]:
         with self._lock:
             return set(self._done)
+
+    def interrupted(self) -> set[int]:
+        # Seqs claimed (in_progress persisted) but never marked done by the
+        # previous run — the step may have executed against the target before
+        # the crash. A resumed run WILL re-execute them (claim accepts again
+        # after reload); callers must surface this, not conceal it.
+        with self._lock:
+            return set(self._interrupted)
 
     def is_done(self, seq: int) -> bool:
         with self._lock:

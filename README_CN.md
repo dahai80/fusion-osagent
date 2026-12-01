@@ -274,6 +274,16 @@ HTTP 层（`FusionMLXClient` + 熔断器）只重试传输故障。`MlxAdapter.c
 （默认 2，`0` 关闭），每次失败记录 warning 日志。D5 fail-loud 契约保持不变：
 耗尽后仍返回 `None`（绝不返回 `{}`），调用方继续把 `None` 视为推理失败。
 
+## 回放崩溃证据：中断步骤外显
+
+故障注入发现（方法学来自 arXiv 2611.23353 "Idempotency Is Not Recovery"）：
+`ReplayLedger.claim(seq)` 与 `mark_done(seq)` 之间崩溃会在盘上留下
+`in_progress` 记录，而此前加载器直接忽略——恢复的回放会**无声**重执行变异
+步骤，尽管"该步骤可能已执行"的证据就在盘上。现在 `ReplayLedger` 将
+claimed-but-never-done 的 seq 收进 `interrupted()`，两条回放路径都会大声
+告警并写入 `report.meta["interrupted_seqs"]`。恢复语义不变（步骤仍会重执行
+——ledger 无法知道效果是否已命中目标）；消除的只是"隐瞒"。
+
 ## 沙箱执行后端（issue #9）
 
 `OSA_SANDBOX_MODE=host`（默认，全能力）vs `OSA_SANDBOX_MODE=vm`（不可信任务）。
