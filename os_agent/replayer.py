@@ -99,6 +99,18 @@ class Replayer:
         report = ReplayReport(meta=dict(getattr(script, "meta", {})))
         if ledger:
             report.meta["idempotency_key"] = idempotency_key
+            # Crash-evidence surfacing (arXiv 2611.23353): claimed-but-never-
+            # done steps may already have executed against the target. They
+            # re-execute on this resume — warn loudly, never conceal.
+            interrupted = sorted(ledger.interrupted())
+            if interrupted:
+                log.warning(
+                    "replay resume: steps %s were in_progress at previous crash — "
+                    "they may have executed already and WILL re-execute now; "
+                    "verify target state or use a fresh idempotency_key",
+                    interrupted,
+                )
+                report.meta["interrupted_seqs"] = interrupted
         for sstep in script.steps:
             # P1 fix: claim the seq atomically BEFORE executing. The old
             # is_done→execute→mark_done window let a concurrent replay with the
@@ -136,6 +148,18 @@ class Replayer:
         report = ReplayReport(meta=dict(getattr(recording, "meta", {})))
         if ledger:
             report.meta["idempotency_key"] = idempotency_key
+            # Crash-evidence surfacing (arXiv 2611.23353): claimed-but-never-
+            # done steps may already have executed against the target. They
+            # re-execute on this resume — warn loudly, never conceal.
+            interrupted = sorted(ledger.interrupted())
+            if interrupted:
+                log.warning(
+                    "replay resume: steps %s were in_progress at previous crash — "
+                    "they may have executed already and WILL re-execute now; "
+                    "verify target state or use a fresh idempotency_key",
+                    interrupted,
+                )
+                report.meta["interrupted_seqs"] = interrupted
         for step in recording.steps:
             # GA-4: claim the seq atomically BEFORE executing, mirroring
             # replay_script. The old is_done→execute→mark_done window let a

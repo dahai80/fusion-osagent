@@ -78,3 +78,35 @@ def test_cgeventtap_source_constructs_off_darwin_without_quartz():
     else:
         # just assert constructible; never call events() (would block)
         assert CGEventTapSource() is not None
+
+
+async def test_replay_ledger_surfaces_interrupted_seqs(monkeypatch, tmp_path):
+    # arXiv 2611.23353 (Idempotency Is Not Recovery): a crash between claim
+    # and mark_done leaves an in_progress record on disk. The resumed ledger
+    # must surface it via interrupted() — silent re-execution conceals a
+    # possibly-already-executed mutating step.
+    from os_agent.replay_ledger import ReplayLedger
+
+    path = str(tmp_path / "ledger.jsonl")
+    l1 = ReplayLedger("key-Z", path)
+    assert l1.claim(2) is True
+    del l1  # crash before mark_done
+
+    l2 = ReplayLedger("key-Z", path)
+    assert l2.interrupted() == {2}
+    assert l2.is_done(2) is False
+    # claim still accepted (re-execution semantics unchanged), evidence stays
+    assert l2.claim(2) is True
+    l2.mark_done(2)
+    l3 = ReplayLedger("key-Z", path)
+    assert l3.interrupted() == set()
+    assert l3.is_done(2) is True
+
+
+async def test_replay_ledger_interrupted_ignores_other_keys(monkeypatch, tmp_path):
+    from os_agent.replay_ledger import ReplayLedger
+
+    path = str(tmp_path / "ledger.jsonl")
+    ReplayLedger("key-1", path).claim(5)
+    l2 = ReplayLedger("key-2", path)
+    assert l2.interrupted() == set()

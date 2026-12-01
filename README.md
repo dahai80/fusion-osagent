@@ -490,6 +490,18 @@ permanent failure — it is retried up to `OSA_CHAT_JSON_RETRIES` times
 fail-loud contract is preserved: exhaustion still returns `None` (never `{}`),
 so callers keep treating `None` as a failed inference.
 
+## Replay crash evidence: interrupted-step surfacing
+
+Fault-injection finding (methodology from arXiv 2611.23353 "Idempotency Is Not
+Recovery"): a crash between `ReplayLedger.claim(seq)` and `mark_done(seq)`
+persists an `in_progress` record that the loader previously ignored — a
+resumed replay re-executed the mutating step **silently**, even though the
+evidence that it may already have executed was on disk. Now `ReplayLedger`
+collects claimed-but-never-done seqs into `interrupted()`, and both replay
+loops warn loudly and record `report.meta["interrupted_seqs"]`. Resume
+semantics are unchanged (steps still re-execute — the ledger has no way to
+know whether the effect hit the target); only the concealment is gone.
+
 ## Sandbox execution backend (issue #9)
 
 `OSA_SANDBOX_MODE=host` (default, full capability) vs `OSA_SANDBOX_MODE=vm`
