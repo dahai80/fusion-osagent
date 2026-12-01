@@ -7,8 +7,8 @@ doc_type: changelog
 title: { zh: "fusion-osagent 变更日志", en: "fusion-osagent changelog" }
 audience: engineer
 status: draft
-version: 1.1.0
-updated: 2026-11-26
+version: 1.1.1
+updated: 2026-12-01
 owner: "@dahai"
 source_of_truth:
   - CHANGELOG.md
@@ -29,6 +29,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Add docs-contract frontmatter to `README.md`, `README_CN.md`, `AGENTS.md`, `CLAUDE.md`, `docs/SLO.md`.
+
+## [1.1.1] - 2026-12-01
+
+### Added
+
+- Response-level retry in `MlxAdapter.chat_json` for unparseable VLM replies (the fusion-core v0.16.0 pattern, adopted after fusion-cowork #681 and fusion-k12-teacher #48): retried up to `OSA_CHAT_JSON_RETRIES` times (default 2, `0` disables) with a warning per failed attempt; exhaustion still returns `None` (D5 fail-loud contract unchanged).
+- New `OsaConfig` knob `chat_json_retries` (env `OSA_CHAT_JSON_RETRIES`) and its `docs/config-reference.md` entry.
 
 ## [1.1.0] - 2026-11-26
 

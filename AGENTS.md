@@ -7,7 +7,7 @@ doc_type: guide
 title: { zh: "fusion-osagent 代理协作规范", en: "fusion-osagent agent collaboration guide" }
 audience: engineer
 status: draft
-version: 1.1.0rc3
+version: 1.1.1
 updated: 2026-11-07
 owner: "@dahai"
 source_of_truth:
