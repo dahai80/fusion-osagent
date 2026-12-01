@@ -480,6 +480,16 @@ The four ops-grade gaps from the six-dimension review are now closed:
 
 All four are covered by regression tests in `tests/test_audit0905.py`.
 
+## Reliability: `chat_json` response-level retry
+
+The HTTP layer (`FusionMLXClient` + breaker) retries transport failures only.
+`MlxAdapter.chat_json` now also retries **unparseable VLM replies** (the
+fusion-core v0.16.0 `chat_json` pattern): one non-JSON reply is no longer a
+permanent failure — it is retried up to `OSA_CHAT_JSON_RETRIES` times
+(default 2, `0` disables) with a warning log per failed attempt. The D5
+fail-loud contract is preserved: exhaustion still returns `None` (never `{}`),
+so callers keep treating `None` as a failed inference.
+
 ## Sandbox execution backend (issue #9)
 
 `OSA_SANDBOX_MODE=host` (default, full capability) vs `OSA_SANDBOX_MODE=vm`

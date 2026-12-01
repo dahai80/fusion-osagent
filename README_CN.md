@@ -266,6 +266,14 @@ D14（真实端到端跑通）受环境门控：7 个集成测试在 `OSA_RUN_IN
 
 四项均由 `tests/test_audit0905.py` 回归测试覆盖。
 
+## 可靠性：`chat_json` 响应级重试
+
+HTTP 层（`FusionMLXClient` + 熔断器）只重试传输故障。`MlxAdapter.chat_json`
+现在对**不可解析的 VLM 回复**也做重试（fusion-core v0.16.0 `chat_json` 模式）：
+一次非 JSON 回复不再是永久失败——最多重试 `OSA_CHAT_JSON_RETRIES` 次
+（默认 2，`0` 关闭），每次失败记录 warning 日志。D5 fail-loud 契约保持不变：
+耗尽后仍返回 `None`（绝不返回 `{}`），调用方继续把 `None` 视为推理失败。
+
 ## 沙箱执行后端（issue #9）
 
 `OSA_SANDBOX_MODE=host`（默认，全能力）vs `OSA_SANDBOX_MODE=vm`（不可信任务）。

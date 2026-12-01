@@ -133,12 +133,22 @@ class MlxAdapter:
 
         None (not {}) is the fail-loud signal: callers must treat None as a
         failed inference and never use a default coordinate.
+
+        Response-level retry (fusion-core v0.16.0 chat_json pattern): the
+        HTTP layer retries transport failures only; an unparseable reply is
+        retried here up to cfg.chat_json_retries times before the None
+        signal is returned. Exhaustion preserves the D5 fail-loud contract.
         """
-        raw = await self.chat_vision(prompt, image_b64, model)
-        obj = _extract_json(raw)
-        if obj is None:
-            log.warning("mlx returned non-JSON: %s", raw[:200])
-        return obj
+        total = max(0, self.cfg.chat_json_retries) + 1
+        last_raw = ""
+        for i in range(total):
+            raw = await self.chat_vision(prompt, image_b64, model)
+            obj = _extract_json(raw)
+            if obj is not None:
+                return obj
+            last_raw = raw or ""
+            log.warning("mlx returned non-JSON (attempt %d/%d): %s", i + 1, total, last_raw[:200])
+        return None
 
     async def health(self) -> bool:
         try:
