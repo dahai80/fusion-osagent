@@ -86,6 +86,9 @@ class OsaConfig:
     vlm_timeout: float = field(
         default_factory=lambda: _env_float("OSA_VLM_TIMEOUT", 60.0)
     )  # seconds; A2 bound on a single mlx inference
+    chat_json_retries: int = field(
+        default_factory=lambda: _env_int("OSA_CHAT_JSON_RETRIES", 2)
+    )  # response-level retries on unparseable VLM JSON (0 disables; None still returned on exhaustion)
     inspect_timeout_ms: int = field(
         default_factory=lambda: _env_int("OSA_INSPECT_TIMEOUT_MS", 15000)
     )  # E5: AX tree walk needs longer than a click

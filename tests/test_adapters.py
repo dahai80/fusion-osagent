@@ -66,3 +66,63 @@ def test_adapters_satisfy_protocol():
     cfg = OsaConfig(stub_mode=True)
     assert isinstance(StubExecutorAdapter(cfg), Adapter)
     assert isinstance(StubBrowserAdapter(cfg), Adapter)
+
+
+@pytest.mark.asyncio
+async def test_mlx_chat_json_retries_unparseable_then_succeeds(monkeypatch, tmp_path):
+    # Response-level retry: one garbage reply then a valid one must parse.
+    monkeypatch.setenv("OSA_CLUSTER_DIR", str(tmp_path))
+    from os_agent.adapters.mlx import MlxAdapter
+
+    cfg = OsaConfig(stub_mode=True, chat_json_retries=2)
+    mlx = MlxAdapter(cfg)
+    calls = []
+
+    async def fake_vision(prompt, image_b64, model=None):
+        calls.append(prompt)
+        if len(calls) == 1:
+            return "sorry, I cannot help with that"
+        return '{"action": "click", "x": 0.5, "y": 0.5}'
+
+    monkeypatch.setattr(mlx, "chat_vision", fake_vision)
+    data = await mlx.chat_json("locate the button", "img")
+    assert data == {"action": "click", "x": 0.5, "y": 0.5}
+    assert len(calls) == 2
+
+
+@pytest.mark.asyncio
+async def test_mlx_chat_json_returns_none_after_exhaustion(monkeypatch, tmp_path):
+    # D5 contract preserved: exhaustion returns None (fail-loud), not {}.
+    monkeypatch.setenv("OSA_CLUSTER_DIR", str(tmp_path))
+    from os_agent.adapters.mlx import MlxAdapter
+
+    cfg = OsaConfig(stub_mode=True, chat_json_retries=1)
+    mlx = MlxAdapter(cfg)
+    calls = []
+
+    async def fake_vision(prompt, image_b64, model=None):
+        calls.append(prompt)
+        return "not json at all"
+
+    monkeypatch.setattr(mlx, "chat_vision", fake_vision)
+    data = await mlx.chat_json("locate the button", "img")
+    assert data is None
+    assert len(calls) == 2  # 1 retry + first attempt
+
+
+@pytest.mark.asyncio
+async def test_mlx_chat_json_retries_disabled(monkeypatch, tmp_path):
+    monkeypatch.setenv("OSA_CLUSTER_DIR", str(tmp_path))
+    from os_agent.adapters.mlx import MlxAdapter
+
+    cfg = OsaConfig(stub_mode=True, chat_json_retries=0)
+    mlx = MlxAdapter(cfg)
+    calls = []
+
+    async def fake_vision(prompt, image_b64, model=None):
+        calls.append(prompt)
+        return "garbage"
+
+    monkeypatch.setattr(mlx, "chat_vision", fake_vision)
+    assert await mlx.chat_json("locate", "img") is None
+    assert len(calls) == 1

@@ -57,6 +57,7 @@ source_of_truth:
 | `OSA_AGENT_ID` | 集群内节点名 |
 | `OSA_CLUSTER_DIR` | 集群状态目录重定位；stub 模式跳过集群接线 |
 | `OSA_BREAKER_*` | MLX 熔断器旋钮（半开探测等，全部 env 可调）；DOWN 状态的 mlx 由熔断器短路 |
+| `OSA_CHAT_JSON_RETRIES` | 2 | `chat_json` 对不可解析 VLM 回复的响应级重试次数（`0` 关闭；耗尽仍返回 `None`，D5 fail-loud 契约不变） |
 | `OSA_SANDBOX_MODE` | `host`（默认，全能力）或 `vm`（隔离沙箱：一次性 guest，宿主指针/剪贴板不暴露；仅视觉轨道、无宿主 app、仅纵向滚动；issue #9） |
 | `OSA_VM_NAME` | vm 模式使用的 guest 名（fleet 内，默认 `golden`） |
 
