@@ -7,7 +7,7 @@ doc_type: changelog
 title: { zh: "fusion-osagent 变更日志", en: "fusion-osagent changelog" }
 audience: engineer
 status: draft
-version: 1.1.1
+version: 1.1.2
 updated: 2026-12-01
 owner: "@dahai"
 source_of_truth:
@@ -29,6 +29,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Add docs-contract frontmatter to `README.md`, `README_CN.md`, `AGENTS.md`, `CLAUDE.md`, `docs/SLO.md`.
+
+## [1.1.2] - 2026-12-01
+
+### Added
+
+- Surface interrupted replay steps from `ReplayLedger` (PR #15, crash-evidence per the fault-injection study arXiv 2611.23353): the loader now collects claimed-but-never-done seqs (`interrupted()` accessor); both replay loops log a WARNING naming them and record `report.meta["interrupted_seqs"]` on resume. Resume semantics unchanged — steps still re-execute; only the concealment is removed.
 
 ## [1.1.1] - 2026-12-01
 
