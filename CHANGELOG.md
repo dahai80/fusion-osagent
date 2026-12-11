@@ -30,6 +30,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Add docs-contract frontmatter to `README.md`, `README_CN.md`, `AGENTS.md`, `CLAUDE.md`, `docs/SLO.md`.
 
+### Fixed
+
+- `MlxAdapter.health()` false positive (issue #16, found in the Ubuntu 26.04 compat pass): `FusionMLXClient.health()` returns `False` on an unreachable endpoint instead of raising, and the adapter discarded that bool — a dead mlx reported healthy to `fusion-osagent health` / preflight. The boolean is now propagated; regression tests in `tests/test_audit0905.py`.
+- `ruff format --check .` failure on `AGENTS.md` with ruff >= 0.14 (issue #17, fresh-env drift): ruff now formats Python code blocks inside Markdown; the `setproctitle` example is reformatted so old and new ruff both pass.
+- Set `asyncio_default_fixture_loop_scope = "function"` in `pyproject.toml` (issue #18) to silence the pytest-asyncio deprecation warning and pin the fixture-loop-scope semantics before the upstream default flip.
+
 ## [1.1.2] - 2026-12-01
 
 ### Added

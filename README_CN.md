@@ -307,6 +307,22 @@ API key 解析不再落在本仓。`OsaConfig.fusion_mlx_api_key` 改为一行�
 `_resolve_mlx_api_key`（env + `~/.fusion-mlx/settings.json` 兜底）已删除，
 `scripts/check-env.py` 对本仓 0 违规。
 
+## Ubuntu 兼容性验证（issues #16–#18）
+
+在 Ubuntu 26.04 / Python 3.13 上做兼容性验证（离线全量测试、CLI 冒烟、lint）：
+代码在非 Darwin 平台保持平台中立（Quartz 惰性导入、`fcntl`/UDS 路径均可移植）。
+验证暴露三处缺陷，已提单并修复：
+
+- **#16 — `MlxAdapter.health()` 假阳性**：`FusionMLXClient.health()` 在端点
+  不可达时返回 `False` 而非抛异常，适配器丢弃了该返回值，导致 mlx 挂掉时
+  `fusion-osagent health` 仍报 `✅`。现改为透传布尔值，回归测试在
+  `tests/test_audit0905.py`。
+- **#17 — ruff >= 0.14 会格式化 Markdown 内代码块**：全新环境（未锁版本的
+  `ruff>=0.6`）下 `ruff format --check .` 对 `AGENTS.md` 报需重排；已按新版
+  风格重排示例代码块，新旧 ruff 均通过。
+- **#18 — pytest-asyncio 弃用警告**：`pyproject.toml` 显式固定
+  `asyncio_default_fixture_loop_scope = "function"`，提前对齐上游即将切换的默认值。
+
 ## 上游依赖
 
 硬阻塞缺口以 issue 上报（不在本仓内补同源仓）：

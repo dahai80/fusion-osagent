@@ -531,6 +531,23 @@ Phase 2.2, `architecture/config-conventions.md`): alias chain
 `_resolve_mlx_api_key` (env + `~/.fusion-mlx/settings.json` fallback) is
 deleted — `scripts/check-env.py` reports 0 findings for this repo.
 
+## Ubuntu compatibility pass (issues #16–#18)
+
+Compatibility verification on Ubuntu 26.04 / Python 3.13 (full offline suite,
+CLI smoke, lint): the codebase is platform-neutral off-Darwin (Quartz imports
+stay lazy, `fcntl`/UDS paths are portable). Three environment-revealed defects
+filed and fixed:
+
+- **#16 — `MlxAdapter.health()` false positive**: `FusionMLXClient.health()`
+  returns `False` on an unreachable endpoint instead of raising; the adapter
+  discarded the bool, so a dead mlx reported `✅` to `fusion-osagent health`.
+  Now propagated, with regression tests in `tests/test_audit0905.py`.
+- **#17 — ruff >= 0.14 formats Markdown code blocks**: `ruff format --check .`
+  failed on `AGENTS.md` in fresh environments (unpinned `ruff>=0.6` range);
+  the example block is reformatted so old and new ruff both pass.
+- **#18 — pytest-asyncio deprecation**: `asyncio_default_fixture_loop_scope =
+  "function"` pinned in `pyproject.toml` ahead of the upstream default flip.
+
 ## Upstream dependencies
 
 Hard-blocking gaps filed as issues (do not patch sibling repos here):
