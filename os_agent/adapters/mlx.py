@@ -152,8 +152,10 @@ class MlxAdapter:
 
     async def health(self) -> bool:
         try:
-            await self._ensure().health()
-            return True
+            # fusion-core health() returns False on unreachable endpoint (it
+            # catches httpx.ConnectError internally) instead of raising —
+            # propagate the boolean or a dead mlx reports healthy (issue #16).
+            return bool(await self._ensure().health())
         except Exception as e:
             log.warning("mlx health failed: %s", e)
             return False

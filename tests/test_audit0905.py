@@ -876,3 +876,34 @@ def test_serve_metrics_default_port_not_supervisor_port():
     from os_agent.prometheus import serve_metrics
 
     assert inspect.signature(serve_metrics).parameters["port"].default == 11571
+
+
+# issue #16: FusionMLXClient.health() returns False on unreachable endpoint
+# (it catches httpx.ConnectError internally) instead of raising. MlxAdapter
+# must propagate the boolean or a dead mlx reports healthy.
+async def test_mlx_health_propagates_false_from_client(monkeypatch, tmp_path):
+    monkeypatch.setenv("OSA_CLUSTER_DIR", str(tmp_path))
+    from os_agent.adapters.mlx import MlxAdapter
+
+    mlx = MlxAdapter(OsaConfig(stub_mode=False))
+
+    class _DeadClient:
+        async def health(self):
+            return False
+
+    monkeypatch.setattr(mlx, "_ensure", lambda: _DeadClient())
+    assert await mlx.health() is False
+
+
+async def test_mlx_health_true_on_healthy_client(monkeypatch, tmp_path):
+    monkeypatch.setenv("OSA_CLUSTER_DIR", str(tmp_path))
+    from os_agent.adapters.mlx import MlxAdapter
+
+    mlx = MlxAdapter(OsaConfig(stub_mode=False))
+
+    class _LiveClient:
+        async def health(self):
+            return True
+
+    monkeypatch.setattr(mlx, "_ensure", lambda: _LiveClient())
+    assert await mlx.health() is True

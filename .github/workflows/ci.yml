@@ -57,6 +57,13 @@ jobs:
           source .venv/bin/activate
           ruff check . --output-format=github
 
+      # ruff >= 0.14 also formats Python code blocks in Markdown — keep the
+      # format gate on the same declared range (ruff>=0.6) as local dev (issue #17).
+      - name: Ruff format gate
+        run: |
+          source .venv/bin/activate
+          ruff format --check .
+
       - name: Pytest unit gate
         run: |
           source .venv/bin/activate
