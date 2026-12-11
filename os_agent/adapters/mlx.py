@@ -152,8 +152,11 @@ class MlxAdapter:
 
     async def health(self) -> bool:
         try:
-            await self._ensure().health()
-            return True
+            # FusionMLXClient.health() returns False on an unreachable endpoint
+            # (it catches ConnectError internally instead of raising), so the
+            # bool must be propagated — treating "did not raise" as healthy
+            # made a dead mlx report ✅ (Ubuntu compat pass, issue #16).
+            return bool(await self._ensure().health())
         except Exception as e:
             log.warning("mlx health failed: %s", e)
             return False

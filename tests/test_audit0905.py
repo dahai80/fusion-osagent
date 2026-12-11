@@ -876,3 +876,48 @@ def test_serve_metrics_default_port_not_supervisor_port():
     from os_agent.prometheus import serve_metrics
 
     assert inspect.signature(serve_metrics).parameters["port"].default == 11571
+
+
+# issue #16 (Ubuntu compat pass): FusionMLXClient.health() returns False on an
+# unreachable endpoint instead of raising. MlxAdapter.health() must propagate
+# that bool — returning True whenever the call "did not raise" made a dead mlx
+# report healthy to `fusion-osagent health` / preflight.
+class _DeadMlxClient:
+    async def health(self):
+        return False
+
+
+class _RaisingMlxClient:
+    async def health(self):
+        raise RuntimeError("boom")
+
+
+@pytest.mark.asyncio
+async def test_mlx_health_propagates_false_from_client():
+    from os_agent.adapters.mlx import MlxAdapter
+
+    mlx = MlxAdapter(OsaConfig(stub_mode=False))
+    mlx._client = _DeadMlxClient()
+    assert await mlx.health() is False
+
+
+@pytest.mark.asyncio
+async def test_mlx_health_false_when_client_raises():
+    from os_agent.adapters.mlx import MlxAdapter
+
+    mlx = MlxAdapter(OsaConfig(stub_mode=False))
+    mlx._client = _RaisingMlxClient()
+    assert await mlx.health() is False
+
+
+@pytest.mark.asyncio
+async def test_mlx_health_true_when_client_healthy():
+    from os_agent.adapters.mlx import MlxAdapter
+
+    class _LiveMlxClient:
+        async def health(self):
+            return True
+
+    mlx = MlxAdapter(OsaConfig(stub_mode=False))
+    mlx._client = _LiveMlxClient()
+    assert await mlx.health() is True
