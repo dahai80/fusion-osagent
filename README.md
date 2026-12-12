@@ -7,7 +7,7 @@ doc_type: readme
 title: { zh: "fusion-osagent 自述文件", en: "fusion-osagent readme" }
 audience: engineer
 status: draft
-version: 1.1.2
+version: 1.1.3
 updated: 2026-11-07
 owner: "@dahai"
 source_of_truth:
