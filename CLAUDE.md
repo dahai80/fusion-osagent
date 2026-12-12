@@ -7,8 +7,8 @@ doc_type: guide
 title: { zh: "fusion-osagent Claude 工作指南", en: "fusion-osagent CLAUDE guide" }
 audience: engineer
 status: draft
-version: 1.1.2
-updated: 2026-11-07
+version: 1.1.3
+updated: 2026-12-11
 owner: "@dahai"
 source_of_truth:
   - CLAUDE.md
@@ -27,7 +27,7 @@ fusion-osagent is the desktop embodied-AI barrier layer of the Fusion ecosystem:
 ## Setup & Commands
 
 ```bash
-cd /Users/dahai/fusion && source .venv/bin/activate   # REQUIRED, shared monorepo venv
+cd ~/fusion && source .venv/bin/activate   # REQUIRED, shared monorepo venv
 pip install -e "fusion-osagent[test]"
 
 pytest tests/ -v                                        # all offline/stub tests
@@ -63,6 +63,7 @@ DesktopAgent (api.py)
   ├─ Action/Healer/Planner          post-action frame assertion (pixel diff), multi-locator self-heal, FSM + State Guard
   ├─ Masker (mask.py)               sensitive-region masking, FAIL-CLOSED (no/unusable AX tree → full-frame blur, never raw pixels)
   ├─ Recorder → Translator → Replayer   capture GUI events → generalize fixed coords to semantic script → replay with per-step assertion
+  ├─ Sandbox (sandbox.py)           task-signal classifier: recommends host vs vm execution mode (code-decided, no model in the loop)
   └─ Ops: metrics.py / audit_log.py / circuit_breaker.py / replay_ledger.py / coordination.py / prometheus.py
 ```
 
@@ -72,6 +73,7 @@ Adapters (`os_agent/adapters/`) — one per sibling, defined by the `Adapter` pr
 - `mlx.py` → fusion-mlx multimodal chat at `localhost:11434` (guarded by circuit breaker + `asyncio.wait_for`)
 - `browser.py` → fusion-browser UDS JSON-RPC (one socket, send/recv serialized under a lock, 16 MiB response cap)
 - `agent_studio.py` → fusion-agent-studio HTTP
+- `vm_executor.py` → fusion-autotest VM fleet: in vm sandbox mode, actuation is delegated to an in-guest helper on a disposable macOS guest (`OSA_VM_NAME`, default `golden`), so the host pointer/clipboard/session are never exposed. Capability ceiling: no guest AX tree (visual track only), no `focus_app`, vertical scroll only, `scale_factor=1.0`.
 
 Loops (`os_agent/loops/`) compose osagent with siblings: `code_debug.py` (fusion-code visual-debug loop), `autotest.py` (fusion-autotest acceptance loop).
 
@@ -88,7 +90,9 @@ Supporting modules: `ax_tree.py` (the ONE unified AX-tree parser — don't write
 
 ## Configuration
 
-All knobs are env-driven `OSA_*` vars consumed by `OsaConfig` (`os_agent/config.py`) — stub mode, model names, timeouts, breaker (`OSA_BREAKER_*`), audit path/rotation (`OSA_AUDIT_*`), cluster dir/agent id (`OSA_CLUSTER_DIR`, `OSA_AGENT_ID`), trajectory seed. Add new config there; don't read env vars ad hoc elsewhere. Stub mode skips cluster wiring entirely.
+All knobs are env-driven `OSA_*` vars consumed by `OsaConfig` (`os_agent/config.py`) — stub mode, model names, timeouts, breaker (`OSA_BREAKER_*`), audit path/rotation (`OSA_AUDIT_*`), cluster dir/agent id (`OSA_CLUSTER_DIR`, `OSA_AGENT_ID`), trajectory seed, sandbox mode (`OSA_SANDBOX_MODE=host|vm`; `host` is default and full-capability, `vm` is for untrusted tasks) and VM guest name (`OSA_VM_NAME`). Add new config there; don't read env vars ad hoc elsewhere. Stub mode skips cluster wiring entirely.
+
+Config governance (issue #5): API-key resolution is delegated, not local — `OsaConfig.fusion_mlx_api_key` is a one-line call to `fusion_core.config.client_key()` (alias chain `FUSION_CLIENT_KEY` → `FUSION_MLX_API_KEY` → `MLX_API_KEY`). Never reimplement key resolution or env fallbacks in this repo; the convention lives in `architecture/config-conventions.md` in the monorepo.
 
 ## Conventions
 
@@ -96,4 +100,5 @@ All knobs are env-driven `OSA_*` vars consumed by `OsaConfig` (`os_agent/config.
 - LLM/VLM HTTP goes through fusion-core clients (`get_async_client`, `FusionMLXClient`); JSON parsing uses the shared `_extract_json`-style fenced-block preference (chatty model output must not break it).
 - README.md documents each hardening/feature pass — update it (and README_CN.md) when adding a feature.
 - Cross-repo issues: see AGENTS.md — allowed to file against any `dahai80/fusion-*` repo, must document source repo, dependency contract, and blocking relationship, and comment back on the parent issue.
-- Ports/process titles: osagent binds one registered port — `serve-metrics` defaults to `127.0.0.1:11571` (9100 is reserved for fusion-supervisor); any new port must be registered in `architecture/port-registry.yaml` and long-running processes must set a `fusion-osagent ...` proctitle.
+- Docs system: everything under `docs/` (and this file) carries the frontmatter block (`doc_id`, `product`, `class`, `entry`, `doc_type`, `title` zh/en, `audience`, `status`, `version`, `updated`, `source_of_truth`); validate with `python3 ci/validate_docs.py --root .` (add `--strict` to fail on WARN).
+- Ports/process titles: osagent binds one registered port — `serve-metrics` defaults to `127.0.0.1:11571` (9100 is reserved for fusion-supervisor); any new port must be registered in `architecture/port-registry.yaml` **before** binding and long-running processes must set a `fusion-osagent ...` proctitle (via `setproctitle`, never `exec -a`). Allocation ranges: `11400-11499` fusion-* services, `11500-11599` business apps, `11600-11699` throwaway demos. Bind `127.0.0.1` by default.
