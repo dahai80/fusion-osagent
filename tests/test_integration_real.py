@@ -44,6 +44,15 @@ def _make_frame(label_text: str = "OK", with_sensitive: bool = False) -> tuple[s
     img.save(buf, format="PNG")
     b64 = base64.b64encode(buf.getvalue()).decode()
     tree = None
+    if with_sensitive or label_text == "OK":
+        tree = json.dumps(
+            {
+                "role": "AXWindow",
+                "children": [
+                    {"role": "AXButton", "label": label_text, "frame": [160, 180, 100, 50]},
+                ],
+            }
+        )
     if with_sensitive:
         tree = json.dumps(
             {
@@ -139,8 +148,8 @@ async def test_real_reasoning_fast_accept():
     mlx = MlxAdapter(cfg)
     som = SomAnnotator(cfg)
     try:
-        b64, _ = _make_frame("OK")
-        shot = Screenshot(png_b64=b64, width=400, height=300, scale_factor=2.0, node_tree=None)
+        b64, tree = _make_frame("OK")
+        shot = Screenshot(png_b64=b64, width=400, height=300, scale_factor=2.0, node_tree=tree)
         r = Reasoner(cfg, mlx, som)
         reason = await r.decide("click the red OK button", shot)
         assert reason.core == "fast"

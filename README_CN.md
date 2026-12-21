@@ -73,6 +73,10 @@ API 对齐 Claude Computer Use 的 `computer` 工具
 - `os_agent/replayer.py` —— 经 DesktopAgent 逐步回放，每步过帧断言（F4.3）。
 - `os_agent/cli.py` —— `fusion-osagent` CLI（preflight / screenshot / click / health）。
 
+### 自动测试验收失败关闭
+
+`AutotestLoop.verify()` 调用 `fusion-autotest vlm <截图> --prd <路径> --output <目录>`，只接受包含 `schema_version: "1.0"` 和合法 `status` 的 `vlm_result.json`。仅显式 `PASS`、无缺陷、`requirements_count` 为正整数且退出码为 0 时，`DefectVerdict.ok` 和 `.match` 才为真。`FAIL`、`ERROR`、`UNKNOWN` 保留独立状态且均不成功，对应 CLI 退出码为 1、2、3。旧 `{"defects": []}`、格式错误、状态与缺陷不一致、缺失产物、退出码与状态不匹配均归为 `ERROR`。退出码不匹配时，原产物状态保留在 `raw.artifact_status`。`DefectVerdict` 拒绝构造 `ok` 与 `status` 矛盾的结果。
+
 ## 同源复用（不重建）
 
 | 同源包 | 角色 | 契约 |
