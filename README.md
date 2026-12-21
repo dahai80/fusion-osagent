@@ -75,6 +75,10 @@ extends it with `assert` / `heal` / `som_view` / `replay`.
 - `os_agent/replayer.py` — step-by-step replay through DesktopAgent with per-step frame assertion (F4.3).
 - `os_agent/cli.py` — `fusion-osagent` CLI (preflight / screenshot / click / health).
 
+### Fail-closed autotest acceptance
+
+`AutotestLoop.verify()` invokes `fusion-autotest vlm <screenshot> --prd <path> --output <dir>` and accepts only `vlm_result.json` with `schema_version: "1.0"` and a recognized `status`. `DefectVerdict.ok` and `.match` are true only for an explicit `PASS` with no defects, a positive integer `requirements_count`, and exit 0. `FAIL`, `ERROR`, and `UNKNOWN` remain distinct and non-success; their CLI exit codes are 1, 2, and 3. Legacy `{"defects": []}`, malformed data, inconsistent status/defects, missing artifacts, and exit/status mismatches become `ERROR`. Exit mismatches preserve the artifact's original status in `raw.artifact_status`. `DefectVerdict` rejects contradictory `ok`/`status` construction.
+
 ## Sibling reuse (no rebuild)
 
 | Sibling | Role | Contract |
