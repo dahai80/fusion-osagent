@@ -7,7 +7,7 @@ doc_type: changelog
 title: { zh: "fusion-osagent 变更日志", en: "fusion-osagent changelog" }
 audience: engineer
 status: draft
-version: 1.1.3
+version: 1.1.4
 updated: 2026-12-01
 owner: "@dahai"
 source_of_truth:
@@ -29,6 +29,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Add docs-contract frontmatter to `README.md`, `README_CN.md`, `AGENTS.md`, `CLAUDE.md`, `docs/SLO.md`.
+
+## [1.1.4] - 2026-12-21
+
+### Fixed
+
+- `AutotestLoop` fail-closed typed verdict acceptance (issue #20, PR #21): an empty `defects` array no longer maps to `ok=True` by itself. The loop consumes the schema-versioned `fusion-autotest` `vlm_result.json` contract — `ok=True` requires explicit `PASS` with a valid empty defect list and a positive `requirements_count`; `FAIL` maps to `ok=False, match=False`; `ERROR`/`UNKNOWN` stay non-success with status and reason preserved; legacy, missing, malformed, inconsistent, or exit-mismatched results are rejected (exit-code mapping `PASS=0 FAIL=1 ERROR=2 UNKNOWN=3`).
+
+### Changed
+
+- Align `os_agent.__version__`, which had been left at `1.1.2` by the v1.1.3 release commit, with the release version.
 
 ## [1.1.3] - 2026-12-12
 
