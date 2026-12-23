@@ -151,6 +151,8 @@ async def main():
 asyncio.run(main())
 ```
 
+`click_by()` issues a snapshot-bound `Target` and re-observes immediately before actuation. Expired snapshots, changed driver/window generations, coordinate-space changes, AX semantic or geometry drift, and changed L3 visual pixels return `STALE_TARGET` without dispatching a click. For an existing target, `await agent.click_target(target)` returns the typed `ActResult`. Risk authorization and structured postcondition enforcement are added by the next runtime slices; supplying those keyword arguments alone does not yet provide those controls.
+
 Record → translate → replay (Phase 3):
 
 ```python

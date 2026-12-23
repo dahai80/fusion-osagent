@@ -168,6 +168,7 @@ class Target:
     observed_at: float
     expires_at: float
     locator_fallbacks: tuple[Locator, ...] = ()
+    driver_id: str = ""
 
     def __post_init__(self) -> None:
         if not self.snapshot_id or not self.element_token:
@@ -200,6 +201,7 @@ class Target:
             observed_at=observation.observed_at,
             expires_at=observation.expires_at,
             locator_fallbacks=(actual,),
+            driver_id=observation.driver_id,
         )
 
     def assert_current(self, observation: Observation, now: float | None = None) -> None:

@@ -26,7 +26,7 @@ from os_agent.adapters.executor import ExecutorAdapter, StubExecutorAdapter
 from os_agent.adapters.mlx import MlxAdapter, StubMlxAdapter
 from os_agent.audit_log import AuditLog
 from os_agent.config import OsaConfig
-from os_agent.contracts import Observation
+from os_agent.contracts import ActResult, ActStatus, ContractError, Observation, Postcondition, SideEffect, Target
 from os_agent.crop_zoom import CropResult, CropZoomer
 from os_agent.healer import Healer
 from os_agent.loops.autotest import AutotestLoop
@@ -38,6 +38,7 @@ from os_agent.reasoning import Reason, Reasoner
 from os_agent.recorder import Recording
 from os_agent.replayer import Replayer, ReplayReport
 from os_agent.som import SomAnnotator, SomView
+from os_agent.targets import StaleTargetError, TargetRegistry
 from os_agent.trajectory import TrajectoryConfig, bezier_path
 from os_agent.translator import Script, Translator
 
@@ -122,6 +123,7 @@ class DesktopAgent:
         self.masker = SensitiveMasker()
         self.perception = Perception(self.cfg, self.executor, self.mlx, self.browser, masker=self.masker)
         self.perception.owner_id = self.node_id
+        self.targets = TargetRegistry()
         self.som = SomAnnotator(self.cfg)
         self.asserter = FrameAsserter(self.cfg, self.mlx, masker=self.masker)
         self.healer = Healer(self.cfg, self.perception)
@@ -191,15 +193,96 @@ class DesktopAgent:
                 error=err,
                 meta={"query": query, "confidence": pr.confidence},
             )
+        observation = self.perception.observation_for(pr.screenshot)
+        try:
+            target = self.targets.issue(observation, pr.locator)
+            fresh = await self.observe()
+            self.targets.validate(target, fresh)
+        except ContractError as e:
+            ms = int((time.monotonic() - t0) * 1000)
+            code = e.code if isinstance(e, StaleTargetError) else "ERR_STALE_SNAPSHOT"
+            log.warning("click_by rejected stale target query=%r code=%s error=%s", query, code, e)
+            self.metrics.inc("action.click_by.total")
+            self.metrics.inc("action.click_by.stale")
+            self.metrics.observe("action.click_by.latency_ms", ms)
+            self.audit.record("action", action_kind="click_by", ok=False, latency_ms=ms, error_code=code)
+            return ActionResult(
+                ok=False,
+                action="click_by",
+                track=pr.track,
+                latency_ms=ms,
+                error=str(e),
+                meta={
+                    "query": query,
+                    "confidence": pr.confidence,
+                    "status": ActStatus.STALE_TARGET.value,
+                    "error_code": code,
+                },
+            )
         res = await self.executor.click(pr.locator, button="left")
         ms = int((time.monotonic() - t0) * 1000)
+        status = ActStatus.SUCCEEDED if res.get("ok") else ActStatus.FAILED
+        self.metrics.inc("action.click_by.total")
+        self.metrics.inc("action.click_by.ok" if res.get("ok") else "action.click_by.fail")
+        self.metrics.observe("action.click_by.latency_ms", ms)
+        self.audit.record(
+            "action", action_kind="click_by", ok=bool(res.get("ok")), latency_ms=ms, error=res.get("error")
+        )
         return ActionResult(
             ok=res.get("ok", False),
             action="click_by",
             track=pr.track,
             latency_ms=ms,
             error=res.get("error"),
-            meta={"query": query, "confidence": pr.confidence},
+            meta={
+                "query": query,
+                "confidence": pr.confidence,
+                "status": status.value,
+                "snapshot_id": target.snapshot_id,
+                "element_token": target.element_token,
+                "validated_snapshot_id": fresh.snapshot_id,
+            },
+        )
+
+    async def click_target(
+        self,
+        target: Target,
+        *,
+        side_effect: SideEffect = SideEffect.REVERSIBLE,
+        approval=None,
+        postconditions: tuple[Postcondition, ...] = (),
+    ) -> ActResult:
+        fresh = await self.observe()
+        try:
+            self.targets.validate(target, fresh)
+        except ContractError as e:
+            code = e.code if isinstance(e, StaleTargetError) else "ERR_STALE_SNAPSHOT"
+            log.warning("click_target rejected token=%s code=%s error=%s", target.element_token, code, e)
+            self.audit.record("action", action_kind="click_target", ok=False, error_code=code)
+            return ActResult(status=ActStatus.STALE_TARGET, error_code=code, next_observation=fresh)
+        res = await self.executor.click(target.locator_fallbacks[0], button="left")
+        status = ActStatus.SUCCEEDED if res.get("ok") else ActStatus.FAILED
+        error_code = None if res.get("ok") else "ERR_EXECUTOR_ACTION"
+        log.info("click_target token=%s status=%s error=%s", target.element_token, status.value, res.get("error"))
+        self.audit.record(
+            "action",
+            action_kind="click_target",
+            ok=bool(res.get("ok")),
+            error_code=error_code,
+            side_effect=side_effect.value,
+            approval_supplied=approval is not None,
+            postcondition_count=len(postconditions),
+        )
+        return ActResult(
+            status=status,
+            error_code=error_code,
+            observed_effect={
+                "executor": res,
+                "element_token": target.element_token,
+                "snapshot_id": target.snapshot_id,
+                "validated_snapshot_id": fresh.snapshot_id,
+            },
+            next_observation=fresh,
         )
 
     async def type_text(self, text: str) -> ActionResult:

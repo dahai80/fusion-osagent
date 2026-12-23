@@ -39,7 +39,9 @@ source_of_truth:
 
 `contracts.py` 定义 schema `1.0` 的不可变 `Observation`、`Target`、`ActRequest`、`ActResult` 与结构化 `Postcondition`。`DesktopAgent.observe()` 通过现有 `Perception.capture()` 保留旧 API 兼容，同时绑定截图/AX、逻辑点坐标空间、driver/owner 与代次。
 
-观测按层过期：L1/L2 默认 15 秒，L3 默认 5 秒。导航、窗口/页面代次或坐标空间变化必须重观测；`Target.assert_current()` 对过期、代次变化、坐标漂移 fail closed。浏览器 L1 与执行前指纹复核由后续纵切片接入。
+观测按层过期：L1/L2 默认 15 秒，L3 默认 5 秒。导航、窗口几何/页面代次或坐标空间变化必须重观测；`Perception.observation_for()` 为每个 driver 记录代次证据，首次观测建立基线，后续变化递增代次。
+
+`TargetRegistry` 从 AX 节点的确定性语义和逻辑点几何生成目标指纹。`DesktopAgent.click_by()` 和 `click_target()` 在执行前重新观测并验证：过期、代次、driver、坐标空间、AX 语义/几何或 L3 完整像素证据变化均返回 `STALE_TARGET`，不得派发点击。新的 `snapshot_id` 本身不是失效原因，因为合法重观测必然产生新快照。浏览器 L1、统一风险授权与结构化后置条件由后续纵切片接入。
 
 ## 五道屏障
 

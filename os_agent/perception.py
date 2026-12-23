@@ -15,6 +15,7 @@ top-left corner.
 from __future__ import annotations
 
 import asyncio
+import json
 from dataclasses import dataclass, field
 
 from fusion_core import get_logger
@@ -91,7 +92,9 @@ class Perception:
         return await self.executor.screenshot()
 
     async def observe(self, prefer_ax: bool = True) -> Observation:
-        shot = await self.capture(prefer_ax=prefer_ax)
+        return self.observation_for(await self.capture(prefer_ax=prefer_ax))
+
+    def observation_for(self, shot: Screenshot) -> Observation:
         shot.meta.setdefault("owner_id", getattr(self, "owner_id", "local"))
         tier = Tier.L2 if shot.has_ax else Tier.L3
         driver_id = str(shot.meta.get("driver_id", "stub-executor" if self.cfg.stub_mode else self.executor.name))
@@ -100,8 +103,15 @@ class Perception:
             for key in ("owner_id", "app_id", "window_id", "page_id", "generation")
             if key in shot.meta
         }
+        keys["tier"] = tier.value
+        root = ax_tree.parse(shot.node_tree)
+        if root is not None and root.has_frame:
+            keys["window_geometry"] = json.dumps(list(root.frame), separators=(",", ":"))
         key = driver_id
-        if self._driver_generation_keys.get(key, keys) != keys:
+        previous = self._driver_generation_keys.get(key)
+        if previous is None:
+            self._driver_generation_keys[key] = keys
+        elif previous != keys:
             self.generation += 1
             self._driver_generation_keys[key] = keys
             log.info("observation generation changed driver=%s generation=%d", driver_id, self.generation)
@@ -176,6 +186,7 @@ class Perception:
             y=cy,
             ax_role=node.role,
             ax_label=node.label or node.title,
+            ax_identifier=node.identifier,
             raw={"frame": list(node.frame), "matched": query, "ax_confidence": conf},
         ), conf
 

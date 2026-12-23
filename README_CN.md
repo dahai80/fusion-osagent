@@ -148,6 +148,8 @@ async def main():
 asyncio.run(main())
 ```
 
+`click_by()` 会生成绑定快照的 `Target`，并在执行前重新观测。快照过期、driver/窗口代次变化、坐标空间变化、AX 语义或几何漂移、L3 视觉像素变化都会返回 `STALE_TARGET`，且不会派发点击。已有目标可调用 `await agent.click_target(target)` 获取带类型的 `ActResult`。风险授权和结构化后置条件校验由后续 runtime 纵切片实现；当前仅传这些关键字参数不代表已获得相应控制。
+
 ## 测试
 
 ```bash

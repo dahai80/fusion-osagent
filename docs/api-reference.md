@@ -8,7 +8,7 @@ title: { zh: "fusion-osagent API 参考", en: "fusion-osagent API reference" }
 audience: engineer
 status: draft
 version: 1.1.4
-updated: 2026-11-07
+updated: 2026-12-23
 owner: "@dahai"
 source_of_truth:
   - README.md
@@ -38,8 +38,10 @@ Computer-Use 对齐动作（全部 async）：
 | 方法 | 说明 |
 |------|------|
 | `screenshot()` | 捕获当前帧 |
+| `observe()` | 返回 schema 1.0 的 TTL 绑定 `Observation`，包含 driver、代次和逻辑点坐标空间 |
 | `click(x, y)` | 逻辑坐标点击 |
-| `click_by("OK")` | 双轨定位点击：AX 搜索优先，视觉 grounding 回退 |
+| `click_by("OK")` | 双轨定位点击；执行前复核目标，陈旧时返回 `STALE_TARGET` 且不派发点击 |
+| `click_target(target)` | 复核已有 `Target` 后点击，返回带类型的 `ActResult` |
 | `type_text("hello")` | 键入文本 |
 | `key("Return", modifiers=["command"])` | 按键（可带修饰键） |
 | `scroll(...)` / `drag(...)` / `wait(...)` | 滚动 / 拖拽 / 等待 |
@@ -48,6 +50,8 @@ Computer-Use 对齐动作（全部 async）：
 | `som_view(...)` | Set-of-Mark 编号标注视图 |
 | `replay(script)` | 逐步回放语义化脚本，每步带帧断言 + 视觉守卫 |
 | `close()` | 释放资源；如注册过集群则注销 |
+
+`click_target(target, side_effect=..., approval=..., postconditions=...)` 当前负责新鲜度校验和执行；风险授权与结构化后置条件尚未在该入口实施，不能仅凭参数存在认定动作已获审批或业务结果已验证。
 
 ## 周边模块（编程接口）
 
