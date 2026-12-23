@@ -39,19 +39,24 @@ Computer-Use 对齐动作（全部 async）：
 |------|------|
 | `screenshot()` | 捕获当前帧 |
 | `observe()` | 返回 schema 1.0 的 TTL 绑定 `Observation`，包含 driver、代次和逻辑点坐标空间 |
-| `click(x, y)` | 逻辑坐标点击 |
+| `click(x, y)` | 逻辑坐标点击；旧坐标仅获得同帧 point target，不能跨快照免检 |
 | `click_by("OK")` | 双轨定位点击；执行前复核目标，陈旧时返回 `STALE_TARGET` 且不派发点击 |
 | `click_target(target)` | 复核已有 `Target` 后点击，返回带类型的 `ActResult` |
-| `type_text("hello")` | 键入文本 |
+| `click_humanlike(...)` | 授权、目标复核通过后，在统一 dispatch 内执行 Bezier move + click |
+| `type_text("hello", request=...)` | 键入文本；无显式 `REVERSIBLE` 请求时按 `UNKNOWN` 拒绝 |
 | `key("Return", modifiers=["command"])` | 按键（可带修饰键） |
 | `scroll(...)` / `drag(...)` / `wait(...)` | 滚动 / 拖拽 / 等待 |
+| `focus_app(app)` | 通过统一执行入口切换应用焦点；显式外部提交同样受策略约束 |
+| `execute(request, target=None, approval=None)` | 统一授权、重新观测、目标校验和动作派发 |
 | `assert_state(...)` | 动作后帧断言（像素 diff + VLM 验证） |
 | `heal(...)` | 多定位器自愈：ax-label → ax-role → visual |
 | `som_view(...)` | Set-of-Mark 编号标注视图 |
-| `replay(script)` | 逐步回放语义化脚本，每步带帧断言 + 视觉守卫 |
+| `replay(script)` | 逐步回放语义化脚本，每步带帧断言 + 视觉守卫；共享事务迁移尚未完成 |
 | `close()` | 释放资源；如注册过集群则注销 |
 
-`click_target(target, side_effect=..., approval=..., postconditions=...)` 当前负责新鲜度校验和执行；风险授权与结构化后置条件尚未在该入口实施，不能仅凭参数存在认定动作已获审批或业务结果已验证。
+所有直接 GUI 写共用 `ActionPolicy`。`READ` 和 `REVERSIBLE` 不需要审批；`UNKNOWN` 永远拒绝；`EXTERNAL_COMMIT` 要求 verb allowlist、L1/L2 目标和有效 HMAC `ApprovalToken`。缺 token 返回 `NEEDS_APPROVAL`，无效、过期或绑定不匹配返回 `DENIED`，L3 外部提交返回 `HANDOFF_REQUIRED`。审批绑定稳定目标身份和参数，执行前新鲜度独立复核；token 不是长期元素 ID，也不豁免陈旧检查。
+
+`ActRequest.postconditions` 目前仅承载契约数据，结构化后置条件执行尚未接线，不能凭字段存在认定业务结果已验证。策略不会把密钥、token 签名、输入文本或敏感参数写入日志或审计。
 
 ## 周边模块（编程接口）
 

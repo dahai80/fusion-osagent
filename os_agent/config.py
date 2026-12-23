@@ -72,6 +72,14 @@ class OsaConfig:
     scale_factor: float = field(default_factory=lambda: _env_float("OSA_SCALE_FACTOR", 2.0))
     snapshot_ttl_l1_l2: float = field(default_factory=lambda: _env_float("OSA_SNAPSHOT_TTL_L1_L2", 15.0))
     snapshot_ttl_l3: float = field(default_factory=lambda: _env_float("OSA_SNAPSHOT_TTL_L3", 5.0))
+    approval_secret: str = field(default_factory=lambda: os.environ.get("OSA_APPROVAL_SECRET", ""))
+    external_commit_allowlist: frozenset[str] = field(
+        default_factory=lambda: frozenset(
+            item.strip().lower()
+            for item in os.environ.get("OSA_EXTERNAL_COMMIT_ALLOWLIST", "").split(",")
+            if item.strip()
+        )
+    )
     step_timeout_ms: int = field(default_factory=lambda: _env_int("OSA_STEP_TIMEOUT_MS", 5000))
     step_latency_target_ms: int = field(default_factory=lambda: _env_int("OSA_LATENCY_TARGET_MS", 150))
     move_path_timeout_ms: int = field(

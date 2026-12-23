@@ -14,7 +14,8 @@ from __future__ import annotations
 import asyncio
 import os
 import time
-from dataclasses import dataclass, field
+import uuid
+from dataclasses import dataclass, field, replace
 
 from fusion_core import get_logger
 
@@ -26,7 +27,16 @@ from os_agent.adapters.executor import ExecutorAdapter, StubExecutorAdapter
 from os_agent.adapters.mlx import MlxAdapter, StubMlxAdapter
 from os_agent.audit_log import AuditLog
 from os_agent.config import OsaConfig
-from os_agent.contracts import ActResult, ActStatus, ContractError, Observation, Postcondition, SideEffect, Target
+from os_agent.contracts import (
+    ActRequest,
+    ActResult,
+    ActStatus,
+    ContractError,
+    Observation,
+    Postcondition,
+    SideEffect,
+    Target,
+)
 from os_agent.crop_zoom import CropResult, CropZoomer
 from os_agent.healer import Healer
 from os_agent.loops.autotest import AutotestLoop
@@ -34,6 +44,7 @@ from os_agent.loops.code_debug import CodeDebugLoop
 from os_agent.mask import SensitiveMasker
 from os_agent.metrics import MetricsRegistry
 from os_agent.perception import Perception
+from os_agent.policy import ActionPolicy, ApprovalToken
 from os_agent.reasoning import Reason, Reasoner
 from os_agent.recorder import Recording
 from os_agent.replayer import Replayer, ReplayReport
@@ -124,6 +135,7 @@ class DesktopAgent:
         self.perception = Perception(self.cfg, self.executor, self.mlx, self.browser, masker=self.masker)
         self.perception.owner_id = self.node_id
         self.targets = TargetRegistry()
+        self.policy = ActionPolicy(self.cfg)
         self.som = SomAnnotator(self.cfg)
         self.asserter = FrameAsserter(self.cfg, self.mlx, masker=self.masker)
         self.healer = Healer(self.cfg, self.perception)
@@ -175,130 +187,136 @@ class DesktopAgent:
         masked = await asyncio.to_thread(self.masker.mask, shot)
         return await self.som.annotate(masked)
 
-    async def click(self, x: float, y: float, button: str = "left") -> ActionResult:
-        return await self._act("click", Locator(kind="point", x=x, y=y), button=button)
+    async def click(
+        self,
+        x: float,
+        y: float,
+        button: str = "left",
+        *,
+        request: ActRequest | None = None,
+        target: Target | None = None,
+        approval: ApprovalToken | None = None,
+    ) -> ActionResult:
+        actual = request or self._legacy_request(
+            "click",
+            target=target,
+            parameters={"x": x, "y": y, "button": button},
+        )
+        return self._action_result(
+            actual.verb, await self.execute(actual, target, approval), Locator(kind="point", x=x, y=y)
+        )
 
-    async def click_by(self, query: str) -> ActionResult:
-        t0 = time.monotonic()
+    async def click_by(
+        self,
+        query: str,
+        *,
+        request: ActRequest | None = None,
+        side_effect: SideEffect = SideEffect.REVERSIBLE,
+        approval: ApprovalToken | None = None,
+    ) -> ActionResult:
         pr = await self.perception.locate(query)
         if pr.locator.x is None or pr.locator.y is None:
-            ms = int((time.monotonic() - t0) * 1000)
             err = pr.locator.raw.get("error", "locate failed")
             log.warning("click_by: no coordinates for %r (%s)", query, err)
-            return ActionResult(
-                ok=False,
-                action="click_by",
-                track=pr.track,
-                latency_ms=ms,
-                error=err,
-                meta={"query": query, "confidence": pr.confidence},
-            )
+            return ActionResult(ok=False, action="click_by", track=pr.track, error=err, meta={"query": query})
         observation = self.perception.observation_for(pr.screenshot)
         try:
             target = self.targets.issue(observation, pr.locator)
-            fresh = await self.observe()
-            self.targets.validate(target, fresh)
-        except ContractError as e:
-            ms = int((time.monotonic() - t0) * 1000)
-            code = e.code if isinstance(e, StaleTargetError) else "ERR_STALE_SNAPSHOT"
-            log.warning("click_by rejected stale target query=%r code=%s error=%s", query, code, e)
-            self.metrics.inc("action.click_by.total")
-            self.metrics.inc("action.click_by.stale")
-            self.metrics.observe("action.click_by.latency_ms", ms)
-            self.audit.record("action", action_kind="click_by", ok=False, latency_ms=ms, error_code=code)
-            return ActionResult(
-                ok=False,
-                action="click_by",
-                track=pr.track,
-                latency_ms=ms,
-                error=str(e),
-                meta={
-                    "query": query,
-                    "confidence": pr.confidence,
-                    "status": ActStatus.STALE_TARGET.value,
-                    "error_code": code,
-                },
-            )
-        res = await self.executor.click(pr.locator, button="left")
-        ms = int((time.monotonic() - t0) * 1000)
-        status = ActStatus.SUCCEEDED if res.get("ok") else ActStatus.FAILED
-        self.metrics.inc("action.click_by.total")
-        self.metrics.inc("action.click_by.ok" if res.get("ok") else "action.click_by.fail")
-        self.metrics.observe("action.click_by.latency_ms", ms)
-        self.audit.record(
-            "action", action_kind="click_by", ok=bool(res.get("ok")), latency_ms=ms, error=res.get("error")
-        )
-        return ActionResult(
-            ok=res.get("ok", False),
-            action="click_by",
-            track=pr.track,
-            latency_ms=ms,
-            error=res.get("error"),
-            meta={
-                "query": query,
-                "confidence": pr.confidence,
-                "status": status.value,
-                "snapshot_id": target.snapshot_id,
-                "element_token": target.element_token,
-                "validated_snapshot_id": fresh.snapshot_id,
-            },
-        )
+        except ContractError as exc:
+            log.warning("click_by cannot issue target query=%r error=%s", query, exc)
+            return ActionResult(ok=False, action="click_by", track=pr.track, error=str(exc), meta={"query": query})
+        actual = request or self._legacy_request("click", target=target, side_effect=side_effect)
+        result = await self.execute(actual, target, approval)
+        projected = self._action_result("click_by", result)
+        projected.track = pr.track
+        projected.latency_ms = int(result.observed_effect.get("latency_ms", 0))
+        projected.meta.update({"query": query, "confidence": pr.confidence})
+        return projected
 
     async def click_target(
         self,
         target: Target,
         *,
         side_effect: SideEffect = SideEffect.REVERSIBLE,
-        approval=None,
+        approval: ApprovalToken | None = None,
         postconditions: tuple[Postcondition, ...] = (),
+        request: ActRequest | None = None,
     ) -> ActResult:
-        fresh = await self.observe()
-        try:
-            self.targets.validate(target, fresh)
-        except ContractError as e:
-            code = e.code if isinstance(e, StaleTargetError) else "ERR_STALE_SNAPSHOT"
-            log.warning("click_target rejected token=%s code=%s error=%s", target.element_token, code, e)
-            self.audit.record("action", action_kind="click_target", ok=False, error_code=code)
-            return ActResult(status=ActStatus.STALE_TARGET, error_code=code, next_observation=fresh)
-        res = await self.executor.click(target.locator_fallbacks[0], button="left")
-        status = ActStatus.SUCCEEDED if res.get("ok") else ActStatus.FAILED
-        error_code = None if res.get("ok") else "ERR_EXECUTOR_ACTION"
-        log.info("click_target token=%s status=%s error=%s", target.element_token, status.value, res.get("error"))
-        self.audit.record(
-            "action",
-            action_kind="click_target",
-            ok=bool(res.get("ok")),
-            error_code=error_code,
-            side_effect=side_effect.value,
-            approval_supplied=approval is not None,
-            postcondition_count=len(postconditions),
+        actual = request or self._legacy_request(
+            "click",
+            target=target,
+            side_effect=side_effect,
+            postconditions=postconditions,
         )
-        return ActResult(
-            status=status,
-            error_code=error_code,
-            observed_effect={
-                "executor": res,
-                "element_token": target.element_token,
-                "snapshot_id": target.snapshot_id,
-                "validated_snapshot_id": fresh.snapshot_id,
-            },
-            next_observation=fresh,
+        return await self.execute(actual, target, approval)
+
+    async def type_text(
+        self,
+        text: str,
+        *,
+        request: ActRequest | None = None,
+        target: Target | None = None,
+        approval: ApprovalToken | None = None,
+    ) -> ActionResult:
+        actual = request or self._legacy_request("type", target=target, text=text)
+        return self._action_result(actual.verb, await self.execute(actual, target, approval))
+
+    async def key(
+        self,
+        key: str,
+        modifiers: list[str] | None = None,
+        *,
+        request: ActRequest | None = None,
+        target: Target | None = None,
+        approval: ApprovalToken | None = None,
+    ) -> ActionResult:
+        actual = request or self._legacy_request(
+            "key", target=target, parameters={"key": key, "modifiers": modifiers or []}
         )
+        return self._action_result(actual.verb, await self.execute(actual, target, approval))
 
-    async def type_text(self, text: str) -> ActionResult:
-        return await self._act_raw("type", lambda: self.executor.type_text(text))
+    async def scroll(
+        self,
+        x: float,
+        y: float,
+        dx: float = 0.0,
+        dy: float = 0.0,
+        *,
+        request: ActRequest | None = None,
+        target: Target | None = None,
+        approval: ApprovalToken | None = None,
+    ) -> ActionResult:
+        actual = request or self._legacy_request(
+            "scroll", target=target, parameters={"x": x, "y": y, "dx": dx, "dy": dy}
+        )
+        return self._action_result(actual.verb, await self.execute(actual, target, approval))
 
-    async def key(self, key: str, modifiers: list[str] | None = None) -> ActionResult:
-        return await self._act_raw("key", lambda: self.executor.key_press(key, modifiers))
+    async def drag(
+        self,
+        x1: float,
+        y1: float,
+        x2: float,
+        y2: float,
+        *,
+        request: ActRequest | None = None,
+        target: Target | None = None,
+        approval: ApprovalToken | None = None,
+    ) -> ActionResult:
+        actual = request or self._legacy_request(
+            "drag", target=target, parameters={"x1": x1, "y1": y1, "x2": x2, "y2": y2}
+        )
+        return self._action_result(actual.verb, await self.execute(actual, target, approval))
 
-    async def scroll(self, x: float, y: float, dx: float = 0.0, dy: float = 0.0) -> ActionResult:
-        return await self._act("scroll", Locator(kind="point", x=x, y=y), dx=dx, dy=dy)
-
-    async def drag(self, x1: float, y1: float, x2: float, y2: float) -> ActionResult:
-        t0 = time.monotonic()
-        res = await self.executor.drag(Locator(kind="point", x=x1, y=y1), Locator(kind="point", x=x2, y=y2))
-        ms = int((time.monotonic() - t0) * 1000)
-        return ActionResult(ok=res.get("ok", False), action="drag", latency_ms=ms, error=res.get("error"))
+    async def focus_app(
+        self,
+        app: str,
+        *,
+        side_effect: SideEffect = SideEffect.REVERSIBLE,
+        request: ActRequest | None = None,
+        approval: ApprovalToken | None = None,
+    ) -> ActionResult:
+        actual = request or self._legacy_request("focus", target=None, parameters={"app": app}, side_effect=side_effect)
+        return self._action_result("focus", await self.execute(actual, approval=approval))
 
     async def wait(self, seconds: float) -> ActionResult:
         return await self._act_raw("wait", lambda: self.executor.wait(seconds))
@@ -363,33 +381,31 @@ class DesktopAgent:
         return self.crop_zoomer.crop_around(shot, center_px, half_extent_px=half_extent_px, upscale=upscale)
 
     async def click_humanlike(
-        self, x: float, y: float, start: tuple[float, float] | None = None, traj: TrajectoryConfig | None = None
+        self,
+        x: float,
+        y: float,
+        start: tuple[float, float] | None = None,
+        traj: TrajectoryConfig | None = None,
+        *,
+        request: ActRequest | None = None,
+        target: Target | None = None,
+        approval: ApprovalToken | None = None,
     ) -> ActionResult:
-        """Human-like click: Bezier path to (x,y) then click (F3.1 execution, Phase 3).
-
-        N9: when `start` is not given, begin from the last known cursor
-        position (tracked across calls) instead of (0,0). A corner-to-target
-        teleport every click is a bot fingerprint and wastes the path budget.
-        """
-        t0 = time.monotonic()
         start = start or self._cursor_pos
         path = bezier_path(start, (x, y), traj or TrajectoryConfig(seed=self.cfg.trajectory_seed))
-        await self.executor.move_path(path)
-        res = await self.executor.click(Locator(kind="point", x=x, y=y), button="left")
-        # P3 fix: only advance the tracked cursor on success — a rejected click
-        # never moved the pointer, so claiming it is at (x,y) poisons the next
-        # Bezier path's origin.
-        if res.get("ok"):
-            self._cursor_pos = (x, y)
-        ms = int((time.monotonic() - t0) * 1000)
-        log.info("click_humanlike: %d waypoints %dms ok=%s", len(path), ms, res.get("ok"))
-        return ActionResult(
-            ok=res.get("ok", False),
-            action="click_humanlike",
-            latency_ms=ms,
-            error=res.get("error"),
-            meta={"waypoints": len(path)},
+        actual = request or self._legacy_request(
+            "click",
+            target=target,
+            parameters={"x": x, "y": y, "button": "left"},
         )
+        actual = replace(actual, parameters={**actual.parameters, "trajectory": path})
+        result = await self.execute(actual, target, approval)
+        if result.status is ActStatus.SUCCEEDED:
+            self._cursor_pos = (x, y)
+        projected = self._action_result("click_humanlike", result, Locator(kind="point", x=x, y=y))
+        projected.latency_ms = int(result.observed_effect.get("latency_ms", 0))
+        projected.meta["waypoints"] = len(path)
+        return projected
 
     async def replay(
         self, script_or_recording, idempotency_key: str | None = None, ledger_path: str | None = None
@@ -469,28 +485,179 @@ class DesktopAgent:
         log.info("DesktopAgent closed")
 
     async def _act(self, action: str, loc: Locator, **kw) -> ActionResult:
+        request = self._legacy_request(action, parameters=kw)
+        return self._action_result(action, await self.execute(request), loc)
+
+    def _legacy_request(
+        self,
+        verb: str,
+        *,
+        target: Target | None = None,
+        text: str | None = None,
+        parameters: dict | None = None,
+        side_effect: SideEffect | None = None,
+        postconditions: tuple[Postcondition, ...] = (),
+    ) -> ActRequest:
+        effect = side_effect or (SideEffect.UNKNOWN if text is not None else SideEffect.REVERSIBLE)
+        action_id = uuid.uuid4().hex
+        return ActRequest(
+            task_id="desktop-agent",
+            action_id=action_id,
+            idempotency_key=action_id,
+            verb=verb,
+            deadline=time.time() + self.cfg.step_timeout_ms / 1000.0,
+            target=target,
+            text=text,
+            parameters=parameters or {},
+            side_effect_class=effect,
+            postconditions=postconditions,
+        )
+
+    def _action_result(self, action: str, result: ActResult, loc: Locator | None = None) -> ActionResult:
+        ok = result.status is ActStatus.SUCCEEDED
+        error_code = result.error_code
+        error = (
+            None
+            if ok
+            else f"{error_code or result.status.value}: {result.observed_effect.get('error', 'action did not complete')}"
+        )
+        meta = {"status": result.status.value, **result.observed_effect}
+        if error_code:
+            meta["error_code"] = error_code
+        if loc is not None:
+            meta["point"] = list(loc.as_point())
+        return ActionResult(ok=ok, action=action, error=error, meta=meta)
+
+    def _record_policy(self, request: ActRequest, target: Target | None, result: ActResult) -> None:
+        status = result.status
+        if status is ActStatus.DENIED:
+            self.metrics.inc("policy.denied")
+        if status is ActStatus.HANDOFF_REQUIRED:
+            self.metrics.inc("policy.handoff")
+        if status is ActStatus.NEEDS_APPROVAL:
+            self.metrics.inc("policy.needs_approval")
+        log.warning(
+            "policy blocked action=%s verb=%s status=%s code=%s",
+            request.action_id,
+            request.verb,
+            status,
+            result.error_code,
+        )
+        self.audit.record(
+            "policy",
+            action_id=request.action_id,
+            task_id=request.task_id,
+            action_kind=request.verb,
+            side_effect=request.side_effect_class.value,
+            tier=target.tier.value if target else "",
+            ok=False,
+            status=status.value,
+            error_code=result.error_code,
+        )
+
+    async def execute(
+        self,
+        request: ActRequest,
+        target: Target | None = None,
+        approval: ApprovalToken | None = None,
+    ) -> ActResult:
+        actual_target = target or request.target
         t0 = time.monotonic()
-        if action == "scroll":
-            res = await self.executor.scroll(loc, kw.get("dx", 0.0), kw.get("dy", 0.0))
-        elif action == "click":
-            res = await self.executor.click(loc, button=kw.get("button", "left"))
-        else:
-            res = {"ok": False, "error": f"unknown action {action}"}
+        if request.side_effect_class not in (SideEffect.READ, SideEffect.REVERSIBLE):
+            rejection = self.policy.authorize(request, actual_target, approval)
+            if rejection is not None:
+                self._record_policy(request, actual_target, rejection)
+                return rejection
+        fresh = await self.observe()
+        if actual_target is None:
+            locator = Locator(kind="point", x=request.parameters.get("x", 0.0), y=request.parameters.get("y", 0.0))
+            if request.verb == "drag":
+                locator = Locator(
+                    kind="point", x=request.parameters.get("x1", 0.0), y=request.parameters.get("y1", 0.0)
+                )
+            try:
+                actual_target = self.targets.issue(fresh, locator)
+            except ContractError as exc:
+                log.warning("execute cannot issue target action=%s error=%s", request.action_id, exc)
+                self.metrics.inc(f"action.{request.verb}.total")
+                self.metrics.inc(f"action.{request.verb}.fail")
+                self.audit.record(
+                    "action",
+                    action_kind=request.verb,
+                    action_id=request.action_id,
+                    ok=False,
+                    error_code="ERR_STALE_SNAPSHOT",
+                )
+                return ActResult(status=ActStatus.STALE_TARGET, error_code="ERR_STALE_SNAPSHOT")
+        try:
+            self.targets.validate(actual_target, fresh)
+        except ContractError as exc:
+            code = exc.code if isinstance(exc, StaleTargetError) else "ERR_STALE_SNAPSHOT"
+            log.warning("execute stale action=%s code=%s error=%s", request.action_id, code, exc)
+            self.audit.record(
+                "action", action_kind=request.verb, action_id=request.action_id, ok=False, error_code=code
+            )
+            return ActResult(status=ActStatus.STALE_TARGET, error_code=code, next_observation=fresh)
+        res = await self._dispatch_request(request, actual_target)
         ms = int((time.monotonic() - t0) * 1000)
-        self.metrics.inc(f"action.{action}.total")
-        self.metrics.inc(f"action.{action}.ok" if res.get("ok") else f"action.{action}.fail")
-        self.metrics.observe(f"action.{action}.latency_ms", ms)
-        self.audit.record("action", action_kind=action, ok=bool(res.get("ok")), latency_ms=ms, error=res.get("error"))
-        return ActionResult(ok=res.get("ok", False), action=action, latency_ms=ms, error=res.get("error"))
+        status = ActStatus.SUCCEEDED if res.get("ok") else ActStatus.FAILED
+        error_code = None if res.get("ok") else "ERR_EXECUTOR_ACTION"
+        self.metrics.inc(f"action.{request.verb}.total")
+        self.metrics.inc(f"action.{request.verb}.ok" if res.get("ok") else f"action.{request.verb}.fail")
+        self.metrics.observe(f"action.{request.verb}.latency_ms", ms)
+        if res.get("ok") and request.side_effect_class is SideEffect.EXTERNAL_COMMIT:
+            self.metrics.inc("policy.commit")
+        observed_effect = {key: value for key, value in res.items() if key != "text"}
+        observed_effect.update(
+            {
+                "element_token": actual_target.element_token,
+                "snapshot_id": actual_target.snapshot_id,
+                "validated_snapshot_id": fresh.snapshot_id,
+                "latency_ms": ms,
+            }
+        )
+        log.info("execute action=%s verb=%s status=%s latency_ms=%d", request.action_id, request.verb, status, ms)
+        self.audit.record(
+            "action",
+            action_kind=request.verb,
+            action_id=request.action_id,
+            ok=bool(res.get("ok")),
+            latency_ms=ms,
+            error_code=error_code,
+            side_effect=request.side_effect_class.value,
+            approval_supplied=approval is not None,
+            postcondition_count=len(request.postconditions),
+        )
+        return ActResult(status=status, error_code=error_code, observed_effect=observed_effect, next_observation=fresh)
+
+    async def _dispatch_request(self, request: ActRequest, target: Target) -> dict:
+        locator = target.locator_fallbacks[0]
+        parameters = request.parameters
+        if request.verb == "click":
+            trajectory = parameters.get("trajectory")
+            if trajectory:
+                moved = await self.executor.move_path(trajectory)
+                if not moved.get("ok"):
+                    return moved
+            return await self.executor.click(locator, button=parameters.get("button", "left"))
+        if request.verb == "type":
+            return await self.executor.type_text(request.text or "")
+        if request.verb == "key":
+            return await self.executor.key_press(parameters.get("key", ""), parameters.get("modifiers"))
+        if request.verb == "scroll":
+            return await self.executor.scroll(locator, parameters.get("dx", 0.0), parameters.get("dy", 0.0))
+        if request.verb == "focus":
+            return await self.executor.focus_app(parameters.get("app", ""))
+        if request.verb == "drag":
+            destination = Locator(kind="point", x=parameters.get("x2"), y=parameters.get("y2"))
+            return await self.executor.drag(locator, destination)
+        log.warning("execute unsupported verb action=%s verb=%s", request.action_id, request.verb)
+        return {"ok": False, "error": "unsupported action verb"}
 
     async def _act_raw(self, action: str, fn) -> ActionResult:
         t0 = time.monotonic()
         res = await fn()
         ms = int((time.monotonic() - t0) * 1000)
-        self.metrics.inc(f"action.{action}.total")
-        self.metrics.inc(f"action.{action}.ok" if res.get("ok") else f"action.{action}.fail")
-        self.metrics.observe(f"action.{action}.latency_ms", ms)
-        self.audit.record("action", action_kind=action, ok=bool(res.get("ok")), latency_ms=ms, error=res.get("error"))
         return ActionResult(ok=res.get("ok", False), action=action, latency_ms=ms, error=res.get("error"))
 
     async def health(self) -> dict:

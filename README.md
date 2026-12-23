@@ -133,8 +133,11 @@ Programmatic:
 
 ```python
 import asyncio
+import time
+import uuid
 from os_agent.api import DesktopAgent
 from os_agent.config import OsaConfig
+from os_agent.contracts import ActRequest, SideEffect
 
 
 async def main():
@@ -143,7 +146,18 @@ async def main():
     observation = await agent.observe()  # versioned, TTL-bound snapshot contract
     await agent.click(100.0, 200.0)
     res = await agent.click_by("OK")  # dual-track: AX first, visual fallback
-    await agent.type_text("hello")
+    # Unclassified text entry fails closed. Declare reversible editing explicitly.
+    action_id = uuid.uuid4().hex
+    request = ActRequest(
+        task_id="example",
+        action_id=action_id,
+        idempotency_key=action_id,
+        verb="type",
+        deadline=time.time() + 30,
+        text="hello",
+        side_effect_class=SideEffect.REVERSIBLE,
+    )
+    await agent.type_text("hello", request=request)
     await agent.key("Return", modifiers=["command"])
     await agent.close()
 
@@ -151,7 +165,9 @@ async def main():
 asyncio.run(main())
 ```
 
-`click_by()` issues a snapshot-bound `Target` and re-observes immediately before actuation. Expired snapshots, changed driver/window generations, coordinate-space changes, AX semantic or geometry drift, and changed L3 visual pixels return `STALE_TARGET` without dispatching a click. For an existing target, `await agent.click_target(target)` returns the typed `ActResult`. Risk authorization and structured postcondition enforcement are added by the next runtime slices; supplying those keyword arguments alone does not yet provide those controls.
+`click_by()` issues a snapshot-bound `Target` and re-observes immediately before actuation. Expired snapshots, changed driver/window generations, coordinate-space changes, AX semantic or geometry drift, and changed L3 visual pixels return `STALE_TARGET` without dispatching a click. For an existing target, `await agent.click_target(target)` returns the typed `ActResult`.
+
+Direct clicks, semantic clicks, human-like movement, typing, keys, scrolling, dragging and app focus now share `DesktopAgent.execute()`. `READ` and explicitly declared `REVERSIBLE` actions need no approval but still pass target freshness checks. `UNKNOWN` is always denied; legacy unbound text entry is `UNKNOWN` rather than implicitly trusted. `EXTERNAL_COMMIT` additionally requires an explicit verb allowlist, an L1/L2 target and a short-lived HMAC `ApprovalToken` bound to action IDs, target identity, parameters and expiry. L3 commits return `HANDOFF_REQUIRED`. Configure `OSA_APPROVAL_SECRET` and `OSA_EXTERNAL_COMMIT_ALLOWLIST`; missing configuration denies commits. Policy decisions expose `policy.denied`, `policy.handoff`, `policy.needs_approval` and `policy.commit` metrics without logging secrets, signatures or sensitive parameters. Structured postcondition evaluation and replay's shared transaction journal remain separate runtime slices; they are not claimed complete here.
 
 Record → translate → replay (Phase 3):
 

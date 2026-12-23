@@ -27,6 +27,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Add the deterministic benchmark runner, `benchmark run` CLI and generated v1.1.4 stub baseline. The report counts every attempt and includes fingerprints, failure classes and 95% Wilson intervals; it is not a live-GUI score.
 - Add schema-versioned immutable Observe/Act contracts, `DesktopAgent.observe()` and tier-specific snapshot TTLs. Targets reject expiry, generation changes and coordinate-space drift.
 - Bind `click_by` and the new `click_target` API to deterministic fresh-observation checks. Reject expired targets, driver/window generation changes, AX semantic/geometry drift, coordinate-space changes and changed L3 pixels without dispatching clicks; expose typed stale metadata and `ActResult` status.
+- Add fail-closed side-effect policy with HMAC approval tokens, verb allowlists, L3 commit handoff and policy audit/metrics. Approval binds action identity, stable target identity, parameters and expiry without recording secrets, signatures, text or sensitive parameters.
+
+### Changed
+
+- Route direct coordinate/semantic/human-like clicks, text, keys, scroll, drag and the new `focus_app` API through `DesktopAgent.execute()`. Legacy unbound text defaults to `UNKNOWN` and is denied; callers must explicitly declare reversible text input. Structured postcondition execution and replay's shared transaction remain unfinished runtime slices.
 
 - Adopt the fusion docs-system v1.1 contract (app x developer): add `docs/product-page.md`, `docs/get-started.md`, `docs/api-reference.md`, `docs/config-reference.md`, `docs/architecture.md`, `docs/troubleshooting.md` with 12-key frontmatter, `CHANGELOG.md`, hardened `ci/validate_docs.py`, and a docs validation GitHub workflow.
 

@@ -41,6 +41,8 @@ source_of_truth:
 | `OSA_ASSERT_DIFF_THRESHOLD` | 0.002 | 动作后帧断言的像素 diff 阈值 |
 | `OSA_PLANNER_MAX_HEAL_CYCLES` | 4 | 自愈循环上限 |
 | `OSA_TRAJECTORY_SEED` | None | 拟人轨迹随机种子（默认按目标随机；设为固定值可复现轨迹） |
+| `OSA_APPROVAL_SECRET` | 空 | HMAC 外部提交审批密钥；为空时所有外部提交均拒绝。不会写入日志或审计 |
+| `OSA_EXTERNAL_COMMIT_ALLOWLIST` | 空 | 逗号分隔、大小写归一的外部提交 verb allowlist；默认空列表。`UNKNOWN` 不因加入 allowlist 而可执行 |
 
 ## 审计与报告
 

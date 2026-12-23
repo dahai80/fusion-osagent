@@ -77,6 +77,11 @@ class TargetRegistry:
                 "visual target pixels unchanged token=%s fresh_snapshot=%s", target.element_token, fresh.snapshot_id
             )
             return
+        if locator.kind == "point" and target.snapshot_id == fresh.snapshot_id:
+            if target.geometry_fingerprint != self._geometry_point(locator):
+                raise StaleTargetError("ERR_FINGERPRINT_DRIFT", "point target geometry changed")
+            log.info("point target bound to fresh snapshot token=%s", target.element_token)
+            return
         if locator.kind != "ax":
             raise StaleTargetError("ERR_FINGERPRINT_DRIFT", "fresh semantic proof is unavailable for this locator")
         node = self._find_fresh(fresh, target, locator)

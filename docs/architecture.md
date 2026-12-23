@@ -41,7 +41,17 @@ source_of_truth:
 
 观测按层过期：L1/L2 默认 15 秒，L3 默认 5 秒。导航、窗口几何/页面代次或坐标空间变化必须重观测；`Perception.observation_for()` 为每个 driver 记录代次证据，首次观测建立基线，后续变化递增代次。
 
-`TargetRegistry` 从 AX 节点的确定性语义和逻辑点几何生成目标指纹。`DesktopAgent.click_by()` 和 `click_target()` 在执行前重新观测并验证：过期、代次、driver、坐标空间、AX 语义/几何或 L3 完整像素证据变化均返回 `STALE_TARGET`，不得派发点击。新的 `snapshot_id` 本身不是失效原因，因为合法重观测必然产生新快照。浏览器 L1、统一风险授权与结构化后置条件由后续纵切片接入。
+`TargetRegistry` 从 AX 节点的确定性语义和逻辑点几何生成目标指纹。`DesktopAgent.click_by()` 和 `click_target()` 在执行前重新观测并验证：过期、代次、driver、坐标空间、AX 语义/几何或 L3 完整像素证据变化均返回 `STALE_TARGET`，不得派发点击。新的 `snapshot_id` 本身不是失效原因，因为合法重观测必然产生新快照。浏览器 L1 与结构化后置条件由后续纵切片接入。
+
+## 统一动作策略
+
+`policy.py` 的 `ActionPolicy` 与 `ApprovalToken` 是外部提交边界，`DesktopAgent.execute()` 是所有直接 GUI 写的统一事务入口。直接坐标、AX/视觉定位点击、类人 move+click、文本、按键、滚动、拖拽和应用聚焦均在授权及重新观测后才派发。宿主写不存在 hover 或 focus 预授权旁路。
+
+副作用按 `READ` / `REVERSIBLE` / `EXTERNAL_COMMIT` / `UNKNOWN` 分类。`READ`、`REVERSIBLE` 自动授权但保留新鲜度检查；`UNKNOWN` 永远拒绝，不允许自动降级。`EXTERNAL_COMMIT` 需要 verb allowlist、L1/L2 目标，以及用 `OSA_APPROVAL_SECRET` 签发的 HMAC token；缺审批、缺密钥、过期、目标或参数不匹配均 fail closed，L3 外部提交要求 handoff。
+
+token 绑定 task/action/idempotency、verb、稳定目标身份、参数和过期时间，不绑定一次性 `snapshot_id`。目标身份包含 element token、语义/几何指纹、driver、generation、完整坐标空间和 tier。这分离了“批准了哪个目标”与“执行时目标仍有效”两个判断；前者由签名证明，后者由每次写前的 `TargetRegistry.validate()` 证明。策略审计与指标仅记录分类、结果和安全摘要，不记录密钥、签名、文本或敏感参数。
+
+本阶段不等于完整事务安全：结构化后置条件尚未执行，replayer 直接 GUI 写尚未迁入同一事务，这两项保留为后续任务。
 
 ## 五道屏障
 
