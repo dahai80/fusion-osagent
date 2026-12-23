@@ -67,6 +67,14 @@ token 绑定 task/action/idempotency、verb、稳定目标身份、参数和过�
 
 Replay 的 GUI 写通过同一 `execute()` 入口，保留 `ReplayLedger.claim` 兼容及逐步帧断言，不再有 replay 审批旁路。显式 replay key 隔离不同运行的持久 action identity；无 key 时使用 `anonymous`，重复运行返回已完成结果而不重复执行。中断步骤报告 recovery required，不自动重放。纯等待步骤仍直接调用 executor，不属于 GUI mutation。
 
+声明式受控计划通过 `DesktopAgent.execute_declarative_plan()` 进入同一事务边界。计划只包含 schema `1.0` 的序列化 `ActRequest`，调用方必须提供非空 verb allowlist，实际 allowlist 与支持动词求交集。代码字符串、任意 callable、`exec`、文件、网络和进程能力默认拒绝；首个非成功结果终止计划，不执行剩余操作，不重试未知结果。
+
+## 失败学习与配对评测
+
+`benchmarks/classify.py` 将非 PASS 结果确定性归因为 `observation`、`localization`、`policy`、`execution`、`verification` 或 `environment`。固定优先级为 policy、observation、localization、verification、environment，最后才是 execution 回退，避免同一异常或混合证据产生不稳定标签。每个失败尝试生成 schema `1.0` 复现数据；完整报告、比较结果和异常日志会递归脱敏文本、密钥、签名、cookie 与截图。
+
+`benchmarks/compare.py` 要求相同且唯一有序的 `(task_id, attempt)` 对。`same_model_runtime_change` 固定模型只改变 runtime；`same_runtime_model_change` 固定 runtime 只改变模型。硬件、量化、prompt、温度、步数、墙钟和 token 上限以及套件必须一致。输出保留所有配对、Wilson 区间、配对 bootstrap 差值区间、p50/p95 延迟差、token 差和成功回归。缺少安全计数器 fail closed；安全计数非零、成功回归或 p95 回归阻止 release gate。
+
 ## 五道屏障
 
 1. **AX + 视觉双轨感知**（`perception.py`）— AXUI 树优先，视觉回退。

@@ -71,6 +71,7 @@ class BenchmarkReport:
     outcomes: list[TaskOutcome]
     fingerprint: BenchmarkFingerprint | None = None
     elapsed_ms: int = 0
+    regression_cases: list[dict[str, Any]] = field(default_factory=list)
 
     @property
     def success_rate(self) -> float:
@@ -81,31 +82,36 @@ class BenchmarkReport:
         return wilson_interval(self.successes, self.attempts)
 
     def to_dict(self) -> dict[str, Any]:
-        return {
-            "schema_version": "1.0",
-            "attempts": self.attempts,
-            "successes": self.successes,
-            "success_rate": self.success_rate,
-            "success_rate_ci95": list(self.success_rate_ci95),
-            "elapsed_ms": self.elapsed_ms,
-            "fingerprint": (
-                {
-                    "runtime": self.fingerprint.runtime,
-                    "model": self.fingerprint.model,
-                    "hardware": self.fingerprint.hardware,
-                    **self.fingerprint.extra,
-                }
-                if self.fingerprint
-                else None
-            ),
-            "outcomes": [
-                {
-                    **asdict(outcome),
-                    "status": outcome.status.value,
-                }
-                for outcome in self.outcomes
-            ],
-        }
+        from os_agent.benchmarks.classify import sanitize_trace
+
+        return sanitize_trace(
+            {
+                "schema_version": "1.0",
+                "attempts": self.attempts,
+                "successes": self.successes,
+                "success_rate": self.success_rate,
+                "success_rate_ci95": list(self.success_rate_ci95),
+                "elapsed_ms": self.elapsed_ms,
+                "fingerprint": (
+                    {
+                        "runtime": self.fingerprint.runtime,
+                        "model": self.fingerprint.model,
+                        "hardware": self.fingerprint.hardware,
+                        **self.fingerprint.extra,
+                    }
+                    if self.fingerprint
+                    else None
+                ),
+                "outcomes": [
+                    {
+                        **asdict(outcome),
+                        "status": outcome.status.value,
+                    }
+                    for outcome in self.outcomes
+                ],
+                "regression_cases": self.regression_cases,
+            }
+        )
 
     def to_json(self) -> str:
         return json.dumps(self.to_dict(), indent=2, sort_keys=True)
@@ -133,6 +139,8 @@ async def run_suite(
 ) -> BenchmarkReport:
     if repeats < 1:
         raise ValueError("repeats must be at least 1")
+    from os_agent.benchmarks.classify import classify_failure, regression_case, sanitize_trace
+
     outcomes: list[TaskOutcome] = []
     started = time.monotonic()
     for item in tasks:
@@ -150,7 +158,7 @@ async def run_suite(
                     task_id=item.task_id,
                     attempt=attempt,
                     elapsed_ms=int((time.monotonic() - attempt_started) * 1000),
-                    failure_class="timeout",
+                    failure_class="environment",
                 )
                 log.warning("benchmark task timed out task=%s attempt=%d", item.task_id, attempt)
             except Exception as exc:
@@ -159,17 +167,33 @@ async def run_suite(
                     task_id=item.task_id,
                     attempt=attempt,
                     elapsed_ms=int((time.monotonic() - attempt_started) * 1000),
-                    failure_class=type(exc).__name__,
+                    failure_class=classify_failure(message=str(exc)).value,
                 )
-                log.error("benchmark task raised task=%s attempt=%d error=%s", item.task_id, attempt, exc)
+                log.error(
+                    "benchmark task raised task=%s attempt=%d error=%s",
+                    item.task_id,
+                    attempt,
+                    sanitize_trace(str(exc)),
+                )
+            if outcome.status is not TaskStatus.PASS:
+                outcome.failure_class = classify_failure(
+                    failure_class=outcome.failure_class,
+                    error_code=str(outcome.evidence.get("error_code", "")),
+                ).value
             outcomes.append(outcome)
     successes = sum(outcome.status is TaskStatus.PASS for outcome in outcomes)
+    regressions = [
+        regression_case(asdict(item), outcome)
+        for item, outcome in zip((item for item in tasks for _ in range(repeats)), outcomes, strict=True)
+        if outcome.status is not TaskStatus.PASS
+    ]
     return BenchmarkReport(
         attempts=len(outcomes),
         successes=successes,
         outcomes=outcomes,
         fingerprint=fingerprint,
         elapsed_ms=int((time.monotonic() - started) * 1000),
+        regression_cases=regressions,
     )
 
 

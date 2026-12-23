@@ -581,6 +581,49 @@ class DesktopAgent:
             error_code=result.error_code,
         )
 
+    def declarative_capabilities(self) -> dict[str, bool]:
+        return {"file": False, "network": False, "process": False, "arbitrary_exec": False}
+
+    async def execute_declarative_plan(
+        self,
+        plan: dict,
+        *,
+        allowed_verbs: set[str] | frozenset[str] = frozenset(),
+        approvals: dict[str, ApprovalToken] | None = None,
+    ) -> list[ActResult]:
+        if not isinstance(plan, dict) or plan.get("schema_version") != "1.0":
+            raise ValueError("declarative plan schema_version must be '1.0'")
+        operations = plan.get("operations")
+        supported = frozenset({"click", "type", "key", "scroll", "focus", "drag", "navigate"})
+        allowlist = frozenset(allowed_verbs) & supported
+        if not isinstance(operations, list) or not operations:
+            raise ValueError("declarative plan requires a non-empty operations list")
+        if not allowlist:
+            raise ValueError("declarative operation is not allowlisted")
+        results: list[ActResult] = []
+        for index, operation in enumerate(operations):
+            if not isinstance(operation, dict) or set(operation) != {"request"}:
+                raise ValueError("only declarative operations containing an ActRequest are accepted")
+            request = operation["request"]
+            if not isinstance(request, ActRequest):
+                raise ValueError("declarative operation request must be an ActRequest")
+            if request.verb not in allowlist:
+                log.warning("declarative operation denied index=%d verb=%s", index, request.verb)
+                raise ValueError(f"declarative operation is not allowlisted: {request.verb}")
+            log.info("declarative operation start index=%d action=%s verb=%s", index, request.action_id, request.verb)
+            result = await self.execute(request, approval=(approvals or {}).get(request.action_id))
+            results.append(result)
+            if result.status is not ActStatus.SUCCEEDED:
+                log.warning(
+                    "declarative plan stopped index=%d action=%s status=%s remaining=%d",
+                    index,
+                    request.action_id,
+                    result.status,
+                    len(operations) - index - 1,
+                )
+                break
+        return results
+
     async def execute(
         self,
         request: ActRequest,

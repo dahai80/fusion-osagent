@@ -127,6 +127,26 @@ fusion-osagent benchmark run \
 
 报告格式、已生成基线和真实 GUI 对比限制见[基准测试文档](docs/benchmarking.md)。
 
+```bash
+# 配对比较；CLI 成功只表示报告已写出，release_gate.allowed 才是发布判定
+fusion-osagent benchmark compare \
+  --before reports/benchmarks/runtime-v1.json \
+  --after reports/benchmarks/runtime-v2.json \
+  --comparison-kind same_model_runtime_change \
+  --output reports/benchmarks/runtime-comparison.json
+```
+
+非 PASS 尝试确定性归因为 `observation`、`localization`、`policy`、`execution`、
+`verification` 或 `environment`，并生成脱敏失败复现数据。配对比较保留每次尝试，
+提供 Wilson 与配对 bootstrap 区间、延迟/token 差值和缺证据即拒绝的安全发布门。
+
+### 受控声明式计划
+
+`DesktopAgent.execute_declarative_plan()` 只执行调用方显式 allowlist 的序列化
+`ActRequest`，逐步复用 `DesktopAgent.execute()` 事务。任意代码、callable、`exec`、
+文件、网络和进程能力默认拒绝。目标新鲜度、审批、账本和后置条件不放宽；首个非成功
+结果后停止执行。
+
 ### 协议优先浏览器纵切片
 
 `task_id` 以 `browser:` 开头时，`observe()` 和 `execute()` 先通过官方

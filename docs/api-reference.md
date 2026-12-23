@@ -28,6 +28,8 @@ source_of_truth:
 | `health` | 聚合探活：fusion-mlx + executor + browser |
 | `serve-metrics --host 127.0.0.1 --port 11571` | 零依赖 stdlib HTTP 服务，暴露 `GET /metrics`（默认端口 11571，issue #6） |
 | `code_debug` | fusion-code 视觉调试回路：patch → verify → feedback；写本地报告，可选 `--visual-feedback` CLI 钩子 |
+| `benchmark run --tasks TASKS.json --repeats 3 --output REPORT.json` | 运行固定任务套件并输出脱敏结果与失败复现数据 |
+| `benchmark compare --before OLD.json --after NEW.json --output DIFF.json` | 配对 A/B 比较；支持同模型换 runtime 与同 runtime 换模型；输出 release gate |
 
 全局开关：`--stub` 强制 stub 模式（等价 `OSA_STUB_MODE=1` / `OsaConfig(stub_mode=True)`）。
 
@@ -49,6 +51,8 @@ Computer-Use 对齐动作（全部 async）：
 | `scroll(...)` / `drag(...)` / `wait(...)` | 滚动 / 拖拽 / 等待 |
 | `focus_app(app)` | 通过统一执行入口切换应用焦点；显式外部提交同样受策略约束 |
 | `execute(request, target=None, approval=None)` | 统一授权、重新观测、目标校验、持久事务认领和动作派发 |
+| `execute_declarative_plan(plan, allowed_verbs=..., approvals=...)` | 仅执行显式 allowlist 中的声明式 `ActRequest`；逐步共享 `execute()` 安全事务，首个非成功后停止 |
+| `declarative_capabilities()` | 返回 file/network/process/arbitrary_exec 均为 false 的能力声明 |
 | `assert_state(...)` | 动作后帧断言（像素 diff + VLM 验证） |
 | `heal(...)` | 多定位器自愈：ax-label → ax-role → visual |
 | `som_view(...)` | Set-of-Mark 编号标注视图 |
@@ -62,6 +66,8 @@ Computer-Use 对齐动作（全部 async）：
 `task_id="browser:..."` 路由到浏览器协议观测。`execute()` 支持浏览器 `navigate`（`text` 为 URL）、typed-target `click` 和 `type`，并复用 URL/AX 后置条件；无目标的 navigate 使用 `browser-root` 语义目标。其他写操作要求元素目标，key、focus、drag 明确返回 `ERR_UNSUPPORTED_BROWSER_ACTION`；scroll 在上游 #45 前也不可用。真实客户端缺 viewport/capture 尺寸与 CSS 映射（#46）时协议观测降级桌面，不把 stub 尺寸当成生产能力。
 
 能力元数据由 `os_agent.capabilities.ExecutionCapabilities` 返回：五个能力字段是 `bool | None`，另有 `execution_scope`、`isolated_from_host`、`source`、`schema_version` 和 `error_code`。只有完整布尔元数据标记为 `live`；stub 是显式合成值。VM 隔离不等于宿主后台执行。VM 横向滚动与宿主应用聚焦拒绝派发，返回 `retryable=False` 和 `ERR_UNSUPPORTED_CAPABILITY`。真实能力协议由上游 `fusion-executor` #82 和 `fusion-autotest` #69 跟踪。
+
+声明式计划要求 `plan.schema_version == "1.0"` 和非空 `operations`。每项只能是 `{"request": ActRequest(...)}`；调用方 allowlist 只能收敛到 `click/type/key/scroll/focus/drag/navigate`，不能让 file/network/process/arbitrary_exec 获得能力。外部提交审批仍通过 `approvals` 绑定对应操作，目标复核、事务账本、幂等与后置条件不因计划入口而放宽。
 
 ## 周边模块（编程接口）
 

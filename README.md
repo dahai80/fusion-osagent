@@ -53,6 +53,8 @@ extends it with `assert` / `heal` / `som_view` / `replay`.
 - `os_agent/ax_tree.py` — unified AX-tree parser (parse / find_by_label / find_by_role / collect_interactive / collect_sensitive / guess_role / strip_sensitive_labels).
 - `os_agent/image_cache.py` — shared decoded-image LRU cache (mask / SOM / diff reuse one decode per frame).
 - `os_agent/vlm_cache.py` — VLM result cache (TTL+LRU, keyed on model+prompt+image hash; skips re-inference on identical input).
+- `os_agent/benchmarks/classify.py` — deterministic six-class failure attribution and sanitized regression cases.
+- `os_agent/benchmarks/compare.py` — paired A/B analysis, confidence intervals and fail-closed release gates.
 - `os_agent/capabilities.py` — typed, fail-closed execution capability metadata.
 - `os_agent/adapters/base.py` — `Locator`, `Screenshot`, `Adapter` protocol.
 - `os_agent/adapters/executor.py` — wraps `fusion-executor` `gui_action` (18 GuiAction kinds).
@@ -129,6 +131,30 @@ fusion-osagent benchmark run \
 
 See [Benchmarking](docs/benchmarking.md) for the report schema, generated
 baseline and real-GUI comparison limits.
+
+```bash
+# paired comparison; inspect release_gate.allowed separately from CLI success
+fusion-osagent benchmark compare \
+  --before reports/benchmarks/runtime-v1.json \
+  --after reports/benchmarks/runtime-v2.json \
+  --comparison-kind same_model_runtime_change \
+  --output reports/benchmarks/runtime-comparison.json
+```
+
+Non-passing attempts receive one deterministic failure class: `observation`,
+`localization`, `policy`, `execution`, `verification` or `environment`. Reports
+include sanitized regression reproductions. Comparisons preserve every task
+attempt and add Wilson and paired-bootstrap intervals, latency/token deltas
+and a fail-closed safety/release gate.
+
+### Controlled declarative plans
+
+`DesktopAgent.execute_declarative_plan()` executes caller-allowlisted,
+serialized `ActRequest` operations sequentially through the normal
+`DesktopAgent.execute()` transaction. Arbitrary code, callables, `exec`, file,
+network and process access are denied by default. Target freshness, approvals,
+journaling and postconditions remain enforced, and the plan stops at the first
+non-successful result.
 
 ### Protocol-first browser slice
 

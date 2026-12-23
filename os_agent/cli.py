@@ -264,6 +264,20 @@ def _benchmark_run(tasks: str, repeats: int, output: str) -> int:
     return 0
 
 
+def _benchmark_compare(before: str, after: str, output: str, comparison_kind: str, bootstrap_samples: int) -> int:
+    from os_agent.benchmarks.compare import compare_reports, load_report, write_comparison
+
+    report = compare_reports(
+        load_report(before),
+        load_report(after),
+        comparison_kind=comparison_kind,
+        bootstrap_samples=bootstrap_samples,
+    )
+    write_comparison(report, output)
+    print(json.dumps(report, indent=2, sort_keys=True))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="fusion-osagent", description="Desktop Embodied AI barrier layer")
     ap.add_argument("--stub", action="store_true", help="use stub adapters (offline)")
@@ -301,6 +315,16 @@ def main(argv: list[str] | None = None) -> None:
     p_benchmark_run.add_argument("--tasks", required=True, help="task suite JSON path")
     p_benchmark_run.add_argument("--repeats", type=int, default=3, help="attempts per task")
     p_benchmark_run.add_argument("--output", required=True, help="benchmark report JSON path")
+    p_benchmark_compare = p_benchmark_sub.add_parser("compare", help="compare paired benchmark reports")
+    p_benchmark_compare.add_argument("--before", required=True, help="baseline report JSON path")
+    p_benchmark_compare.add_argument("--after", required=True, help="candidate report JSON path")
+    p_benchmark_compare.add_argument("--output", required=True, help="comparison report JSON path")
+    p_benchmark_compare.add_argument(
+        "--comparison-kind",
+        choices=("same_model_runtime_change", "same_runtime_model_change"),
+        default="same_model_runtime_change",
+    )
+    p_benchmark_compare.add_argument("--bootstrap-samples", type=int, default=10000)
     args = ap.parse_args(argv)
 
     if args.cmd == "preflight":
@@ -324,6 +348,16 @@ def main(argv: list[str] | None = None) -> None:
     if args.cmd == "benchmark":
         if args.benchmark_cmd == "run":
             sys.exit(_benchmark_run(args.tasks, args.repeats, args.output))
+        if args.benchmark_cmd == "compare":
+            sys.exit(
+                _benchmark_compare(
+                    args.before,
+                    args.after,
+                    args.output,
+                    args.comparison_kind,
+                    args.bootstrap_samples,
+                )
+            )
     if args.cmd == "serve-metrics":
         sys.exit(asyncio.run(_serve_metrics(args.host, args.port, args.stub)))
 

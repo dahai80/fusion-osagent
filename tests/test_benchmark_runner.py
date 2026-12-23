@@ -44,6 +44,7 @@ async def test_failed_task_cannot_be_promoted_by_runner_success():
     report = await run_suite([task()], lying_runner, repeats=1)
     assert report.successes == 0
     assert report.outcomes[0].status is TaskStatus.FAIL
+    assert report.outcomes[0].failure_class == "verification"
 
 
 @pytest.mark.asyncio
@@ -59,7 +60,36 @@ async def test_timeout_is_failure_and_cancels_attempt():
     assert started.is_set()
     assert report.successes == 0
     assert report.outcomes[0].status is TaskStatus.TIMEOUT
-    assert report.outcomes[0].failure_class == "timeout"
+    assert report.outcomes[0].failure_class == "environment"
+    assert report.to_dict()["regression_cases"][0]["failure_class"] == "environment"
+
+
+@pytest.mark.asyncio
+async def test_runner_exception_uses_deterministic_failure_taxonomy(caplog):
+    async def denied_runner(item: BenchmarkTask) -> TaskOutcome:
+        raise PermissionError("ERR_APPROVAL_REQUIRED typed_text=private")
+
+    report = await run_suite([task("denied")], denied_runner, repeats=1)
+    assert report.outcomes[0].status is TaskStatus.ERROR
+    assert report.outcomes[0].failure_class == "policy"
+    assert "private" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_report_regression_cases_redact_sensitive_evidence():
+    async def failed_runner(item: BenchmarkTask) -> TaskOutcome:
+        return TaskOutcome(
+            status=TaskStatus.FAIL,
+            failure_class="postcondition",
+            evidence={"typed_text": "private", "nested": {"api_key": "secret"}},
+        )
+
+    report = await run_suite([task("sensitive")], failed_runner, repeats=1)
+    payload = report.to_dict()
+    encoded = json.dumps(payload)
+    assert "private" not in encoded
+    assert "secret" not in encoded
+    assert payload["regression_cases"][0]["reproduction"]["kind"] == "sensitive"
 
 
 @pytest.mark.asyncio
