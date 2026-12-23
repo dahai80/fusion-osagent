@@ -71,7 +71,7 @@ Adapters (`os_agent/adapters/`) — one per sibling, defined by the `Adapter` pr
 
 - `executor.py` → fusion-executor (`gui_action`, 18 GuiAction kinds; runs via `asyncio.to_thread`)
 - `mlx.py` → fusion-mlx multimodal chat at `localhost:11434` (guarded by circuit breaker + `asyncio.wait_for`)
-- `browser.py` → fusion-browser UDS JSON-RPC (one socket, send/recv serialized under a lock, 16 MiB response cap)
+- `browser.py` → official `fusion-browser-client` over authenticated UDS JSON-RPC (synchronous calls serialized under a lock via `asyncio.to_thread`)
 - `agent_studio.py` → fusion-agent-studio HTTP
 - `vm_executor.py` → fusion-autotest VM fleet: in vm sandbox mode, actuation is delegated to an in-guest helper on a disposable macOS guest (`OSA_VM_NAME`, default `golden`), so the host pointer/clipboard/session are never exposed. Capability ceiling: no guest AX tree (visual track only), no `focus_app`, vertical scroll only, `scale_factor=1.0`.
 

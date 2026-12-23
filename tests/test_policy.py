@@ -196,7 +196,7 @@ async def test_located_commit_accepts_only_matching_target_and_parameters():
         original_locate = agent.perception.locate
         original_observe = agent.observe
 
-        async def changed_observe():
+        async def changed_observe(task_id=""):
             return replace(observation, generation=observation.generation + 1)
 
         agent.observe = changed_observe

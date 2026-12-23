@@ -133,7 +133,9 @@ class DesktopAgent:
         # E4: one shared masker for reasoner + perception (was two independent
         # instances with split masked_count + LRU caches).
         self.masker = SensitiveMasker()
-        self.perception = Perception(self.cfg, self.executor, self.mlx, self.browser, masker=self.masker)
+        self.perception = Perception(
+            self.cfg, self.executor, self.mlx, self.browser, masker=self.masker, metrics=self.metrics
+        )
         self.perception.owner_id = self.node_id
         self.targets = TargetRegistry()
         self.policy = ActionPolicy(self.cfg)
@@ -160,8 +162,8 @@ class DesktopAgent:
         self._cursor_pos: tuple[float, float] = (0.0, 0.0)
         log.info("DesktopAgent ready stub=%s mlx=%s", self.cfg.stub_mode, self.mlx.model)
 
-    async def observe(self) -> Observation:
-        observation = await self.perception.observe(prefer_ax=True)
+    async def observe(self, task_id: str = "") -> Observation:
+        observation = await self.perception.observe(prefer_ax=True, task_id=task_id)
         log.info(
             "observe driver=%s tier=%s snapshot=%s generation=%d",
             observation.driver_id,
@@ -574,8 +576,23 @@ class DesktopAgent:
             if rejection is not None:
                 self._record_policy(request, actual_target, rejection)
                 return rejection
-        fresh = await self.observe()
-        if actual_target is None:
+        fresh = await self.observe(task_id=request.task_id)
+        browser_request = request.task_id.startswith("browser:")
+        if browser_request and fresh.driver_id.startswith("browser") and actual_target is None:
+            if request.verb not in {"navigate", "scroll"}:
+                log.warning(
+                    "browser action requires a typed node target action=%s verb=%s", request.action_id, request.verb
+                )
+                return ActResult(status=ActStatus.FAILED, error_code="ERR_BROWSER_TARGET_REQUIRED")
+            locator = Locator(
+                kind="ax",
+                x=fresh.coordinate_space.width / 2,
+                y=fresh.coordinate_space.height / 2,
+                ax_role="AXWebArea",
+                ax_identifier="browser-root",
+            )
+            actual_target = self.targets.issue(fresh, locator)
+        elif actual_target is None:
             locator = Locator(kind="point", x=request.parameters.get("x", 0.0), y=request.parameters.get("y", 0.0))
             if request.verb == "drag":
                 locator = Locator(
@@ -634,7 +651,13 @@ class DesktopAgent:
         status = (
             ActStatus.UNKNOWN_OUTCOME if outcome_unknown else ActStatus.SUCCEEDED if res.get("ok") else ActStatus.FAILED
         )
-        error_code = "ERR_UNKNOWN_OUTCOME" if outcome_unknown else None if res.get("ok") else "ERR_EXECUTOR_ACTION"
+        error_code = (
+            "ERR_UNKNOWN_OUTCOME"
+            if outcome_unknown
+            else None
+            if res.get("ok")
+            else str(res.get("error_code", "ERR_EXECUTOR_ACTION"))
+        )
         retryable = bool(res.get("retryable", not res.get("ok") and not outcome_unknown))
         postcondition_results: tuple[dict, ...] = ()
         after = fresh
@@ -646,12 +669,12 @@ class DesktopAgent:
                     postcondition_results, after = await verify_all(
                         self.verifier,
                         request.postconditions,
-                        self.observe,
+                        lambda: self.observe(task_id=request.task_id),
                         before=fresh,
                         deadline=request.deadline,
                     )
                 else:
-                    after = await self.observe()
+                    after = await self.observe(task_id=request.task_id)
             except Exception as exc:
                 after = None
                 log.error(
@@ -729,6 +752,28 @@ class DesktopAgent:
         return result
 
     async def _dispatch_request(self, request: ActRequest, target: Target) -> dict:
+        if request.task_id.startswith("browser:"):
+            if self.browser is None:
+                return {"ok": False, "error_code": "ERR_UNSUPPORTED_BROWSER_ACTION", "error": "browser unavailable"}
+            locator = target.locator_fallbacks[0]
+            if request.verb == "navigate" and locator.ax_identifier == "browser-root":
+                return await self.browser.navigate(request.text or "")
+            if request.verb == "scroll" and locator.ax_identifier == "browser-root":
+                return {
+                    "ok": False,
+                    "error_code": "ERR_UNSUPPORTED_BROWSER_ACTION",
+                    "error": "official client lacks scroll_delta_y; upstream fusion-browser#45",
+                }
+            if request.verb == "click" and locator.ax_identifier not in (None, "browser-root"):
+                return await self.browser.click(locator.ax_identifier)
+            if request.verb == "type" and locator.ax_identifier not in (None, "browser-root"):
+                return await self.browser.type_text(locator.ax_identifier, request.text or "")
+            log.warning("browser action unsupported action=%s verb=%s", request.action_id, request.verb)
+            return {
+                "ok": False,
+                "error_code": "ERR_UNSUPPORTED_BROWSER_ACTION",
+                "error": "browser protocol exposes click, type_text, navigate and screenshot only",
+            }
         locator = target.locator_fallbacks[0]
         parameters = request.parameters
         if request.verb == "click":

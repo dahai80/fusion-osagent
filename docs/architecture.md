@@ -41,7 +41,11 @@ source_of_truth:
 
 观测按层过期：L1/L2 默认 15 秒，L3 默认 5 秒。导航、窗口几何/页面代次或坐标空间变化必须重观测；`Perception.observation_for()` 为每个 driver 记录代次证据，首次观测建立基线，后续变化递增代次。
 
-`TargetRegistry` 从 AX 节点的确定性语义和逻辑点几何生成目标指纹。`DesktopAgent.click_by()` 和 `click_target()` 在执行前重新观测并验证：过期、代次、driver、坐标空间、AX 语义/几何或 L3 完整像素证据变化均返回 `STALE_TARGET`，不得派发点击。新的 `snapshot_id` 本身不是失效原因，因为合法重观测必然产生新快照。浏览器 L1 由后续纵切片接入。
+`TargetRegistry` 从 AX 节点的确定性语义和逻辑点几何生成目标指纹。`DesktopAgent.click_by()` 和 `click_target()` 在执行前重新观测并验证：过期、代次、driver、坐标空间、AX 语义/几何或 L3 完整像素证据变化均返回 `STALE_TARGET`，不得派发点击。新的 `snapshot_id` 本身不是失效原因，因为合法重观测必然产生新快照。
+
+`task_id` 以 `browser:` 开头时，`Perception.capture()` 先通过官方 `fusion-browser-client` 获取 DOM/AX 结构化证据，再考虑桌面 AX/视觉。`drivers.project_browser_nodes()` 最多投影 256 个交互节点，保留 typed node ID、有效 bbox 与统一 AX 表示；失败或证据不足时增加 `perception.browser_downgrade` 并回退桌面。浏览器 click、type、navigate 使用 typed node ID；导航使用 `browser-root` 语义目标，URL 变化使旧目标失效。key、focus、drag 明确拒绝，scroll 因上游 #45 暂不可用，均不暗中写桌面。
+
+当前生产客户端的 `SessionInfo` 不提供 viewport/capture 尺寸，也没有 CSS 页面坐标到截图坐标的映射。缺少尺寸时不伪造 `1280x800` 或 root frame，观测直接降级桌面，因此真实生产 L1 仍被上游 #46 阻塞。stub 的 `1280x800` 仅用于契约回归，不是真实验收。
 
 ## 统一动作策略
 
@@ -85,7 +89,7 @@ Replay 的 GUI 写通过同一 `execute()` 入口，保留 `ReplayLedger.claim` 
 | fusion-core | HTTP/LLM 客户端、配置、日志 | `get_async_client` / `get_logger` |
 | fusion-executor | GUI 执行 | `gui_action(dict) -> GuiResult`，18 种 |
 | fusion-mlx | VL 推理 | `FusionMLXClient`（11434） |
-| fusion-browser | Web AX 树 + CDP | UDS JSON-RPC |
+| fusion-browser | Web AX 树 + CDP | 官方 `fusion-browser-client`，带认证 UDS JSON-RPC |
 | fusion-agent-studio | 编排 | HTTP API |
 | fusion-autotest / fusion-code | 断言 / 编码回路 | 见 `loops/` |
 

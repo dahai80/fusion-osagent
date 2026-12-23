@@ -95,6 +95,11 @@ class TargetRegistry:
 
     def _find_original(self, observation: Observation, locator: Locator) -> ax_tree.AxNode | None:
         candidates = self._ax_nodes(observation)
+        if observation.driver_id.startswith("browser") and locator.ax_identifier == "browser-root":
+            root = ax_tree.parse(observation.screenshot.node_tree)
+            if root is None or root.identifier != "browser-root":
+                return None
+            return root
         exact = [node for node in candidates if self._locator_matches(node, locator)]
         if len(exact) == 1:
             return exact[0]
@@ -153,6 +158,9 @@ class TargetRegistry:
         )
 
     def _geometry(self, node: ax_tree.AxNode, observation: Observation) -> str:
+        if observation.driver_id.startswith("browser") and node.identifier == "browser-root":
+            space = observation.coordinate_space
+            return self._digest([0.0, 0.0, space.width, space.height])
         if not node.has_frame:
             raise StaleTargetError("ERR_FINGERPRINT_DRIFT", "AX element has no usable frame")
         scale = observation.coordinate_space.scale_factor

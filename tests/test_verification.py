@@ -61,7 +61,7 @@ async def test_business_postcondition_overrides_pixel_change():
         ]
     )
 
-    async def capture(prefer_ax=True):
+    async def capture(prefer_ax=True, task_id=""):
         try:
             return next(shots)
         except StopIteration:
@@ -69,7 +69,7 @@ async def test_business_postcondition_overrides_pixel_change():
 
     agent.perception.capture = capture
 
-    async def observe():
+    async def observe(task_id=""):
         return agent.perception.observation_for(await capture())
 
     agent.observe = observe
@@ -188,21 +188,23 @@ async def test_ax_exists_and_business_state_are_structured():
 
 
 @pytest.mark.asyncio
-async def test_browser_write_does_not_retry_empty_reply(monkeypatch):
+async def test_browser_write_does_not_retry_transport_loss():
+    from fusion_browser_client import FBError
+
     adapter = BrowserAdapter(OsaConfig())
     adapter._session = "session"
     calls = 0
 
-    def empty_reply(sock, payload):
-        nonlocal calls
-        calls += 1
-        return b""
+    class Client:
+        def click(self, session_id, node_id):
+            nonlocal calls
+            calls += 1
+            raise FBError("connection_closed", "server closed mid-frame")
 
-    monkeypatch.setattr("os_agent.adapters.browser._send_recv", empty_reply)
-    monkeypatch.setattr(adapter, "_connect", lambda: object())
-    result = adapter._rpc_sync("execute", {"action": {"kind": "click"}})
+    adapter._client = Client()
+    result = await adapter.click("e1")
     assert calls == 1
-    assert result == {"ok": False, "outcome": "unknown", "error": "empty reply", "retryable": False}
+    assert result == {"ok": False, "outcome": "unknown", "error": "connection_closed", "retryable": False}
 
 
 @pytest.mark.asyncio
@@ -211,7 +213,7 @@ async def test_pixel_fallback_rejects_unchanged_write():
     before = Screenshot(png((255, 255, 255)), 1440, 900, 2.0, tree("Before"))
     shots = iter([before, before])
 
-    async def observe():
+    async def observe(task_id=""):
         try:
             shot = next(shots)
         except StopIteration:
@@ -283,7 +285,7 @@ async def test_success_without_conditions_captures_post_action_observation():
     after = Screenshot(png((0, 0, 0)), 1440, 900, 2.0, tree("Saved"))
     shots = iter([before, after])
 
-    async def observe():
+    async def observe(task_id=""):
         return agent.perception.observation_for(next(shots))
 
     agent.observe = observe
@@ -304,7 +306,7 @@ async def test_postcondition_timeout_waits_on_shared_observations():
     saved = Screenshot(png((0, 0, 0)), 1440, 900, 2.0, tree("Saved"))
     shots = iter([before, pending, saved])
 
-    async def observe():
+    async def observe(task_id=""):
         return agent.perception.observation_for(next(shots))
 
     agent.observe = observe
@@ -333,7 +335,7 @@ async def test_post_action_capture_failure_is_unknown_and_not_retryable():
         original_observe = agent.observe
         calls = 0
 
-        async def observe():
+        async def observe(task_id=""):
             nonlocal calls
             calls += 1
             if calls == 1:
@@ -371,7 +373,7 @@ async def test_read_success_does_not_require_second_capture():
     original_observe = agent.observe
     calls = 0
 
-    async def observe():
+    async def observe(task_id=""):
         nonlocal calls
         calls += 1
         if calls > 1:
@@ -388,19 +390,9 @@ async def test_read_success_does_not_require_second_capture():
 
 
 @pytest.mark.asyncio
-async def test_browser_missing_action_kind_fails_closed(monkeypatch):
+async def test_browser_scroll_contract_absence_fails_closed():
     adapter = BrowserAdapter(OsaConfig())
-    adapter._session = "session"
-    calls = 0
-
-    def empty_reply(sock, payload):
-        nonlocal calls
-        calls += 1
-        return b""
-
-    monkeypatch.setattr("os_agent.adapters.browser._send_recv", empty_reply)
-    monkeypatch.setattr(adapter, "_connect", lambda: object())
-    result = adapter._rpc_sync("execute", {"action": {}})
-    assert calls == 1
-    assert result["outcome"] == "unknown"
-    assert result["retryable"] is False
+    result = await adapter.scroll(300)
+    assert result["ok"] is False
+    assert result["error_code"] == "ERR_UNSUPPORTED_BROWSER_ACTION"
+    assert adapter._client is None

@@ -44,6 +44,8 @@ source_of_truth:
 | `OSA_APPROVAL_SECRET` | 空 | HMAC 外部提交审批密钥；为空时所有外部提交均拒绝。不会写入日志或审计 |
 | `OSA_EXTERNAL_COMMIT_ALLOWLIST` | 空 | 逗号分隔、大小写归一的外部提交 verb allowlist；默认空列表。`UNKNOWN` 不因加入 allowlist 而可执行 |
 | `OSA_TRANSACTION_JOURNAL_PATH` | `~/.fusion-osagent/transactions/actions.json` | 持久事务账本；记录动作状态、请求安全摘要与结果，不保存原始输入文本、密钥或签名。路径不可用时写操作 fail closed |
+| `OSA_BROWSER_SOCK` | `~/.fusion-browser/fb.sock` | fusion-browser UDS 路径；官方 `fusion-browser-client` 使用 |
+| `OSA_BROWSER_TOKEN` | 空 | fusion-browser 认证 token；不会写入日志。`browser:` 任务优先走协议观测，失败时记录降级后回到桌面 |
 
 ## 审计与报告
 

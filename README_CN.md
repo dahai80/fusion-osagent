@@ -54,7 +54,7 @@ API 对齐 Claude Computer Use 的 `computer` 工具
 - `os_agent/adapters/base.py` —— `Locator`、`Screenshot`、`Adapter` 协议。
 - `os_agent/adapters/executor.py` —— 封装 `fusion-executor` 的 `gui_action`（18 种 GuiAction）。
 - `os_agent/adapters/mlx.py` —— 封装 `fusion-mlx` 多模态对话。
-- `os_agent/adapters/browser.py` —— 经 UDS JSON-RPC 连接 `fusion-browser`。
+- `os_agent/adapters/browser.py` —— 经官方 `fusion-browser-client` 连接带认证的 UDS JSON-RPC。
 - `os_agent/adapters/agent_studio.py` —— 经 HTTP 连接 `fusion-agent-studio`。
 - `os_agent/perception.py` —— 双轨定位（AX 搜索 → 视觉定位）。
 - `os_agent/api.py` —— `DesktopAgent`，唯一入口。
@@ -84,7 +84,7 @@ API 对齐 Claude Computer Use 的 `computer` 工具
 | `fusion-core` | HTTP/LLM 客户端、配置、日志 | `get_async_client`、`get_logger` |
 | `fusion-executor` | GUI 执行 | `FusionSandboxExecutor.gui_action(dict) -> GuiResult`，18 种 |
 | `fusion-mlx` | VL 推理 | `FusionMLXClient`，`localhost:11434` |
-| `fusion-browser` | 网页 AX 树 + CDP | UDS JSON-RPC（暂无 Python 客户端） |
+| `fusion-browser` | 网页 AX 树 + CDP | 官方 `fusion-browser-client`，带认证 UDS JSON-RPC |
 | `fusion-agent-studio` | 编排 | HTTP API，37 内置工具 / 11 NodeType |
 | `fusion-autotest` | 断言 | 动作后帧断言（Phase 1） |
 | `fusion-code` | 编码闭环 | 软件工程任务的视觉调试（Phase 2） |
@@ -125,6 +125,24 @@ fusion-osagent benchmark run \
 ```
 
 报告格式、已生成基线和真实 GUI 对比限制见[基准测试文档](docs/benchmarking.md)。
+
+### 协议优先浏览器纵切片
+
+`task_id` 以 `browser:` 开头时，`observe()` 和 `execute()` 先通过官方
+`fusion-browser-client`，再考虑桌面 AX/视觉。配置 `OSA_BROWSER_SOCK` 和
+`OSA_BROWSER_TOKEN`；token 不写入日志。DOM/AX 最多投影 256 个 typed 节点。
+导航使用 `browser-root` 语义目标，URL 变化使旧目标失效；click/type 使用 typed
+node ID，与桌面写共享新鲜度、审批、事务和后置条件路径。
+
+浏览器 key、focus、drag 返回 `ERR_UNSUPPORTED_BROWSER_ACTION`；上游
+`fusion-browser` #45 提供官方 Python 滚动契约前，scroll 同样拒绝。浏览器写绝不
+静默回退桌面 executor。观测失败或协议证据不足时，增加
+`perception.browser_downgrade` 后回退桌面。
+
+当前生产 `SessionInfo` 缺少 viewport/capture 尺寸和 CSS 到截图坐标映射（#46），
+所以真实客户端观测会降级，不伪造几何。stub 的 `1280x800` 仅用于 L1 契约测试；
+尚未证明真实浏览器验收或基线改善。当前客户端来自兄弟仓 editable 安装；干净环境
+包安装仍受上游发布 issue `fusion-browser` #47 阻塞。
 
 编程式调用：
 
@@ -248,7 +266,7 @@ D14（真实端到端跑通）受环境门控：7 个集成测试在 `OSA_RUN_IN
 - **A2（收紧）** —— `Planner` 以 `max_heal_cycles`（默认 4，`OSA_PLANNER_MAX_HEAL_CYCLES`）限界总愈合次数，flapping 步骤（执行失败→愈合成功→执行失败…）不再死循环，尽管每次愈合成功仍重置单步 retry 预算。
 - **R4（收紧）** —— `assert_changed` 阈值改取 `cfg.assert_diff_threshold`（默认 0.002，`OSA_ASSERT_DIFF_THRESHOLD`），光标闪烁误报与小高亮漏报可按场景调参，不再硬编码。
 
-上游阻塞不变：E1（executor scale_factor/能力查询）、E2（executor 批量 move）、B2（browser Python 客户端）、C1（code 视觉回喂协议）、AT1（autotest 单需求模式）仍以 issue 上报，不在本仓内修补。
+该审计时点的上游阻塞为：E1（executor scale_factor/能力查询）、E2（executor 批量 move）、B2（browser Python 客户端，后续 #12 已关闭）、C1（code 视觉回喂协议）、AT1（autotest 单需求模式）。当前阻塞见[上游依赖](#上游依赖)。
 
 ### 审计 0905 —— 企业发布缺口
 
@@ -363,7 +381,7 @@ API key 解析不再落在本仓。`OsaConfig.fusion_mlx_api_key` 改为一行�
 
 - **E1** —— `fusion-executor` [#43](https://github.com/dahai80/fusion-executor/issues/43)：暴露 `scale_factor` / 能力查询。
 - **E2** —— `fusion-executor` [#44](https://github.com/dahai80/fusion-executor/issues/44)：批量鼠标移动（waypoint 路径）GuiAction。
-- **B2** —— `fusion-browser` [#12](https://github.com/dahai80/fusion-browser/issues/12)：为 UDS JSON-RPC API 提供 Python 客户端。
+- **B2（客户端已交付）** —— `fusion-browser` [#12](https://github.com/dahai80/fusion-browser/issues/12) 已关闭，官方 `fusion-browser-client` 已接线。剩余协议阻塞：[#45](https://github.com/dahai80/fusion-browser/issues/45) 缺少 Python 滚动支持；[#46](https://github.com/dahai80/fusion-browser/issues/46) 缺少 viewport/capture 尺寸与明确的 CSS 页面坐标到截图坐标映射。#46 完成前，真实浏览器观测会降级，不伪造 L1 几何。
 - **C1** —— `fusion-code` [#217](https://github.com/dahai80/fusion-code/issues/217)：稳定的视觉回喂协议（osagent 发 JSON，code 消费自动修复）。在此之前 `code_debug` 写本地报告 + 可选 `--visual-feedback` CLI 钩子。
 - **AT1** —— `fusion-autotest` [#11](https://github.com/dahai80/fusion-autotest/issues/11)：单需求 VLM 断言模式（当前 `vlm` 断言整份 PRD；osagent 解析 `vlm_result.json` 缺陷）。
 

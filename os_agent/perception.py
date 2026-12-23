@@ -64,6 +64,7 @@ class Perception:
         browser: BrowserAdapter | StubBrowserAdapter | None = None,
         vlm_cache=None,
         masker: SensitiveMasker | None = None,
+        metrics=None,
     ) -> None:
         self.cfg = cfg
         self.executor = executor
@@ -79,8 +80,27 @@ class Perception:
         # every step) yet bypassed the reasoner's vlm_cache. Reuse the same
         # cache so a repeated identical (prompt, masked image) skips re-infer.
         self.vlm_cache = vlm_cache
+        self.metrics = metrics
 
-    async def capture(self, prefer_ax: bool = True) -> Screenshot:
+    async def capture(self, prefer_ax: bool = True, task_id: str = "") -> Screenshot:
+        if task_id.startswith("browser:") and self.browser is not None:
+            try:
+                shot = await self.browser.screenshot()
+                if (
+                    not shot.node_tree
+                    or not shot.meta.get("elements")
+                    or not isinstance(shot.width, int)
+                    or shot.width <= 0
+                    or not isinstance(shot.height, int)
+                    or shot.height <= 0
+                ):
+                    raise ValueError("browser protocol evidence unavailable")
+                log.info("browser L1 capture selected task=%s page=%s", task_id, shot.meta.get("page_id", ""))
+                return shot
+            except Exception as exc:
+                if self.metrics is not None:
+                    self.metrics.inc("perception.browser_downgrade")
+                log.warning("browser L1 unavailable task=%s error=%s; desktop fallback", task_id, type(exc).__name__)
         if prefer_ax:
             try:
                 shot = await self.executor.inspect_tree()
@@ -91,12 +111,19 @@ class Perception:
                 log.warning("AX inspect failed: %s — fallback to screenshot", e)
         return await self.executor.screenshot()
 
-    async def observe(self, prefer_ax: bool = True) -> Observation:
-        return self.observation_for(await self.capture(prefer_ax=prefer_ax))
+    async def observe(self, prefer_ax: bool = True, task_id: str = "") -> Observation:
+        return self.observation_for(await self.capture(prefer_ax=prefer_ax, task_id=task_id))
 
     def observation_for(self, shot: Screenshot) -> Observation:
         shot.meta.setdefault("owner_id", getattr(self, "owner_id", "local"))
-        tier = Tier.L2 if shot.has_ax else Tier.L3
+        driver_id = str(shot.meta.get("driver_id", "stub-executor" if self.cfg.stub_mode else self.executor.name))
+        tier = (
+            Tier.L1
+            if driver_id.startswith("browser") and shot.meta.get("elements")
+            else Tier.L2
+            if shot.has_ax
+            else Tier.L3
+        )
         driver_id = str(shot.meta.get("driver_id", "stub-executor" if self.cfg.stub_mode else self.executor.name))
         keys = {
             key: str(shot.meta[key])

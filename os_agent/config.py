@@ -66,6 +66,7 @@ class OsaConfig:
             "OSA_BROWSER_SOCK", os.path.join(os.path.expanduser("~"), ".fusion-browser", "fb.sock")
         )
     )
+    browser_token: str = field(default_factory=lambda: os.environ.get("OSA_BROWSER_TOKEN", ""))
     agent_studio_url: str = field(
         default_factory=lambda: os.environ.get("OSA_AGENT_STUDIO_URL", "http://localhost:11440")
     )

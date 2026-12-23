@@ -56,7 +56,7 @@ extends it with `assert` / `heal` / `som_view` / `replay`.
 - `os_agent/adapters/base.py` — `Locator`, `Screenshot`, `Adapter` protocol.
 - `os_agent/adapters/executor.py` — wraps `fusion-executor` `gui_action` (18 GuiAction kinds).
 - `os_agent/adapters/mlx.py` — wraps `fusion-mlx` multimodal chat.
-- `os_agent/adapters/browser.py` — UDS JSON-RPC to `fusion-browser`.
+- `os_agent/adapters/browser.py` — official `fusion-browser-client` over authenticated UDS JSON-RPC.
 - `os_agent/adapters/agent_studio.py` — HTTP to `fusion-agent-studio`.
 - `os_agent/perception.py` — dual-track locate (AX search → visual grounding).
 - `os_agent/api.py` — `DesktopAgent`, the single entry point.
@@ -86,7 +86,7 @@ extends it with `assert` / `heal` / `som_view` / `replay`.
 | `fusion-core` | HTTP/LLM client, config, logging | `get_async_client`, `get_logger` |
 | `fusion-executor` | GUI actuation | `FusionSandboxExecutor.gui_action(dict) -> GuiResult`, 18 kinds |
 | `fusion-mlx` | VL inference | `FusionMLXClient` at `localhost:11434` |
-| `fusion-browser` | Web page AX tree + CDP | UDS JSON-RPC (no Python client yet) |
+| `fusion-browser` | Web page AX tree + CDP | official `fusion-browser-client` over authenticated UDS JSON-RPC |
 | `fusion-agent-studio` | orchestration | HTTP API, 37 built-in tools / 11 NodeType |
 | `fusion-autotest` | assertions | post-action frame assertion (Phase 1) |
 | `fusion-code` | coding loop | visual debug for software-engineering tasks (Phase 2) |
@@ -128,6 +128,30 @@ fusion-osagent benchmark run \
 
 See [Benchmarking](docs/benchmarking.md) for the report schema, generated
 baseline and real-GUI comparison limits.
+
+### Protocol-first browser slice
+
+A task ID beginning with `browser:` routes `observe()` and `execute()` through
+the official `fusion-browser-client` before desktop AX/vision. Configure
+`OSA_BROWSER_SOCK` and `OSA_BROWSER_TOKEN`; the token is never logged.
+DOM/AX projection is bounded to 256 typed nodes. Navigation uses a semantic
+`browser-root` target, URL changes invalidate old targets, and click/type use
+typed node IDs through the same freshness, approval, transaction and
+postcondition path as desktop writes.
+
+Browser key, focus and drag fail with `ERR_UNSUPPORTED_BROWSER_ACTION`;
+scroll is blocked until upstream `fusion-browser` #45 exposes the official
+Python contract. Browser writes never silently fall back to the desktop
+executor. Observation failure or incomplete protocol evidence increments
+`perception.browser_downgrade` before desktop fallback.
+
+Current production `SessionInfo` lacks viewport/capture dimensions and
+CSS-to-capture mapping (#46), so live observations with this client downgrade
+rather than inventing geometry. The stub's `1280x800` dimensions exercise the
+L1 contracts only; no live browser acceptance or baseline improvement has been
+demonstrated yet. The client currently resolves from the sibling editable
+checkout; clean package installation is blocked by upstream publication issue
+`fusion-browser` #47.
 
 Programmatic:
 
@@ -365,10 +389,10 @@ runtime defects (N5, N9, N10) and tightened two earlier fixes:
   so cursor-blink false positives and small-highlight false negatives can
   be tuned per scene instead of a hardcoded constant.
 
-Upstream blockers unchanged: E1 (executor scale_factor/capability query),
-E2 (executor batch-move), B2 (browser Python client), C1 (code
-visual-feedback protocol), AT1 (autotest single-requirement mode) remain
-filed as issues, not patched here.
+Upstream blockers at that audit point were E1 (executor scale_factor/capability query),
+E2 (executor batch-move), B2 (browser Python client, later closed by #12), C1 (code
+visual-feedback protocol), and AT1 (autotest single-requirement mode). See
+[Upstream dependencies](#upstream-dependencies) for current blockers.
 
 ### audit 0905 — enterprise release gaps
 
@@ -589,7 +613,7 @@ Hard-blocking gaps filed as issues (do not patch sibling repos here):
 
 - **E1** — `fusion-executor` [#43](https://github.com/dahai80/fusion-executor/issues/43): expose `scale_factor` / capability query.
 - **E2** — `fusion-executor` [#44](https://github.com/dahai80/fusion-executor/issues/44): batch mouse-move (waypoint path) GuiAction.
-- **B2** — `fusion-browser` [#12](https://github.com/dahai80/fusion-browser/issues/12): provide a Python client for the UDS JSON-RPC API.
+- **B2 (client delivered)** — `fusion-browser` [#12](https://github.com/dahai80/fusion-browser/issues/12) is closed and the official `fusion-browser-client` is wired here. Remaining protocol blockers: [#45](https://github.com/dahai80/fusion-browser/issues/45) for Python scroll support and [#46](https://github.com/dahai80/fusion-browser/issues/46) for viewport/capture dimensions and explicit CSS-to-capture coordinate mapping. Without #46, live browser observations downgrade instead of fabricating L1 geometry.
 - **C1** — `fusion-code` [#217](https://github.com/dahai80/fusion-code/issues/217): stable visual-feedback protocol (osagent emits JSON; code consumes to auto-fix). Until then `code_debug` writes a local report + optional `--visual-feedback` CLI hook.
 - **AT1** — `fusion-autotest` [#11](https://github.com/dahai80/fusion-autotest/issues/11): single-requirement VLM assertion mode (today `vlm` asserts the full PRD; osagent parses `vlm_result.json` defects).
 

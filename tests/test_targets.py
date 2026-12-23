@@ -136,7 +136,7 @@ async def test_click_by_rechecks_target_before_dispatch():
     agent = DesktopAgent(OsaConfig(stub_mode=True))
     calls = 0
 
-    async def changing_capture(prefer_ax=True):
+    async def changing_capture(prefer_ax=True, task_id=""):
         nonlocal calls
         calls += 1
         if calls == 1:
@@ -159,7 +159,7 @@ async def test_click_target_returns_typed_stale_result_without_dispatch():
     target = agent.targets.issue(original, located.locator)
     changed = replace(original, generation=original.generation + 1)
 
-    async def changed_observe():
+    async def changed_observe(task_id=""):
         return changed
 
     agent.observe = changed_observe
