@@ -8,7 +8,7 @@ title: { zh: "fusion-osagent 中文自述", en: "fusion-osagent readme (Chinese)
 audience: engineer
 status: draft
 version: 1.1.4
-updated: 2026-11-07
+updated: 2026-12-23
 owner: "@dahai"
 source_of_truth:
   - README_CN.md
@@ -116,7 +116,15 @@ fusion-osagent --stub click 100 200
 
 # 探测 fusion-mlx
 fusion-osagent --stub health
+
+# 运行可复现的离线基准（确定性测试，不是真实 GUI 成功率）
+fusion-osagent benchmark run \
+  --tasks benchmarks/tasks/stub_core.json \
+  --repeats 3 \
+  --output reports/benchmarks/v1.1.4-stub-core.json
 ```
+
+报告格式、已生成基线和真实 GUI 对比限制见[基准测试文档](docs/benchmarking.md)。
 
 编程式调用：
 

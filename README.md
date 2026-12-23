@@ -8,7 +8,7 @@ title: { zh: "fusion-osagent 自述文件", en: "fusion-osagent readme" }
 audience: engineer
 status: draft
 version: 1.1.4
-updated: 2026-11-07
+updated: 2026-12-23
 owner: "@dahai"
 source_of_truth:
   - README.md
@@ -118,7 +118,16 @@ fusion-osagent --stub click 100 200
 
 # ping fusion-mlx
 fusion-osagent --stub health
+
+# run the reproducible offline benchmark (deterministic, not a live-GUI score)
+fusion-osagent benchmark run \
+  --tasks benchmarks/tasks/stub_core.json \
+  --repeats 3 \
+  --output reports/benchmarks/v1.1.4-stub-core.json
 ```
+
+See [Benchmarking](docs/benchmarking.md) for the report schema, generated
+baseline and real-GUI comparison limits.
 
 Programmatic:
 

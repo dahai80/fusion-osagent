@@ -17,6 +17,7 @@ import argparse
 import asyncio
 import base64
 import json
+import platform
 import signal
 import sys
 from pathlib import Path
@@ -240,7 +241,30 @@ async def _serve_metrics(host: str, port: int, stub: bool) -> int:
         await agent.close()
 
 
-def main() -> None:
+def _benchmark_run(tasks: str, repeats: int, output: str) -> int:
+    from os_agent import __version__
+    from os_agent.benchmarks.runner import BenchmarkFingerprint, load_tasks, run_suite
+    from os_agent.benchmarks.stub import StubBenchmarkRunner
+
+    suite = load_tasks(tasks)
+    fingerprint = BenchmarkFingerprint(
+        runtime="stub",
+        model="deterministic-stub",
+        hardware=f"{platform.system()} {platform.machine()}",
+        extra={"osagent_version": __version__},
+    )
+    report = asyncio.run(run_suite(suite, StubBenchmarkRunner(), repeats=repeats, fingerprint=fingerprint))
+    destination = Path(output)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(report.to_json() + "\n")
+    log.info(
+        "benchmark report written output=%s attempts=%d successes=%d", destination, report.attempts, report.successes
+    )
+    print(report.to_json())
+    return 0
+
+
+def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="fusion-osagent", description="Desktop Embodied AI barrier layer")
     ap.add_argument("--stub", action="store_true", help="use stub adapters (offline)")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -271,7 +295,13 @@ def main() -> None:
         default=11571,
         help="bind port (default 11571, issue#6: 9100 reserved for fusion-supervisor)",
     )
-    args = ap.parse_args()
+    p_benchmark = sub.add_parser("benchmark", help="run reproducible task suites")
+    p_benchmark_sub = p_benchmark.add_subparsers(dest="benchmark_cmd", required=True)
+    p_benchmark_run = p_benchmark_sub.add_parser("run", help="run the deterministic offline suite")
+    p_benchmark_run.add_argument("--tasks", required=True, help="task suite JSON path")
+    p_benchmark_run.add_argument("--repeats", type=int, default=3, help="attempts per task")
+    p_benchmark_run.add_argument("--output", required=True, help="benchmark report JSON path")
+    args = ap.parse_args(argv)
 
     if args.cmd == "preflight":
         sys.exit(preflight())
@@ -291,6 +321,9 @@ def main() -> None:
             sys.exit(asyncio.run(_cluster_nodes()))
         if args.cluster_cmd == "health":
             sys.exit(asyncio.run(_cluster_health()))
+    if args.cmd == "benchmark":
+        if args.benchmark_cmd == "run":
+            sys.exit(_benchmark_run(args.tasks, args.repeats, args.output))
     if args.cmd == "serve-metrics":
         sys.exit(asyncio.run(_serve_metrics(args.host, args.port, args.stub)))
 
