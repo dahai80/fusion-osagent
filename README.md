@@ -169,7 +169,9 @@ asyncio.run(main())
 
 Direct clicks, semantic clicks, human-like movement, typing, keys, scrolling, dragging and app focus now share `DesktopAgent.execute()`. `READ` and explicitly declared `REVERSIBLE` actions need no approval but still pass target freshness checks. `UNKNOWN` is always denied; legacy unbound text entry is `UNKNOWN` rather than implicitly trusted. `EXTERNAL_COMMIT` additionally requires an explicit verb allowlist, an L1/L2 target and a short-lived HMAC `ApprovalToken` bound to action IDs, target identity, parameters and expiry. L3 commits return `HANDOFF_REQUIRED`. Configure `OSA_APPROVAL_SECRET` and `OSA_EXTERNAL_COMMIT_ALLOWLIST`; missing configuration denies commits. Policy decisions expose `policy.denied`, `policy.handoff`, `policy.needs_approval` and `policy.commit` metrics without logging secrets, signatures or sensitive parameters.
 
-`ActRequest.postconditions` supports `ax_equals`, `ax_exists`, `url_equals`, `document_equals`, `visual_contains` and explicit `pixel_changed` fallback. All conditions are evaluated against the same post-action observation; failed conditions wait only until the bounded request deadline and never let a pixel change override a failed business condition. Malformed or unavailable evidence fails closed. Adapter timeouts, transport loss after a possible write and post-action capture failures return non-retryable `UNKNOWN_OUTCOME`; definitive adapter failures may be retryable. Legacy `ActionResult.ok` is true only for `SUCCEEDED`. Replay still uses its older direct-write path and has not yet joined the shared transaction journal.
+`ActRequest.postconditions` supports `ax_equals`, `ax_exists`, `url_equals`, `document_equals`, `visual_contains` and explicit `pixel_changed` fallback. All conditions are evaluated against the same post-action observation; failed conditions wait only until the bounded request deadline and never let a pixel change override a failed business condition. Malformed or unavailable evidence fails closed. Adapter timeouts, transport loss after a possible write and post-action capture failures return non-retryable `UNKNOWN_OUTCOME`; definitive adapter failures may be retryable. Legacy `ActionResult.ok` is true only for `SUCCEEDED`.
+
+`TransactionJournal` (`OSA_TRANSACTION_JOURNAL_PATH`, default `~/.fusion-osagent/transactions/actions.json`) persists the claim, dispatch and typed result of every direct or replay GUI write under flock protection. A repeated action ID with the same request digest returns its durable result without another dispatch; changed parameters, targets or postconditions return `ERR_TRANSACTION_ID_CONFLICT`. Interrupted writes never auto-reexecute: dispatched external commits return `UNKNOWN_OUTCOME`, while other incomplete transactions require explicit recovery with a fresh observation. A durable result-write failure also returns non-retryable `UNKNOWN_OUTCOME`. Replay keeps per-step frame assertions and `ReplayLedger` compatibility but uses the same execute path and approval policy. Its explicit idempotency key scopes independent runs; anonymous replays deduplicate through the durable journal. Journal payloads exclude raw input text, approval secrets and signatures.
 
 Record → translate → replay (Phase 3):
 
@@ -401,13 +403,12 @@ now meets the bar for commercial fleet deployment.
   half-open probe. All knobs env-tunable (`OSA_BREAKER_*`). A DOWN mlx
   cluster no longer pins every concurrency slot for the full timeout.
 - **Idempotent replay transactions (gap 5)** — `os_agent/replay_ledger.py`
-  persists completed step sequences per idempotency key to a JSONL ledger.
-  `replay(script, idempotency_key=...)` skips steps already marked done,
-  so a crashed replay **resumes** instead of re-executing mutating steps
-  (no double-click / double-type / duplicate submit). `ReplayLedger` is
-  idempotent (`mark_done` of a done seq is a no-op) and isolates progress
-  per key. Without a key the replay is the original non-idempotent
-  behavior (back-compat).
+  keeps the keyed JSONL compatibility ledger, while the shared
+  `os_agent/transaction.py` journal durably deduplicates direct and replay
+  writes. `replay(script, idempotency_key=...)` skips steps already marked
+  done; interrupted claims require explicit recovery and never silently
+  reexecute. Independent runs need distinct keys. Without a key, anonymous
+  replay steps share durable action identities and are not dispatched twice.
 - **Multi-node orchestration (gap 2)** — `os_agent/coordination.py` gives
   a local-first coordination plane for N osagent nodes sharing one mlx
   cluster (no Redis / etcd — single-host Apple Silicon fleet):

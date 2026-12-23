@@ -47,11 +47,11 @@ Computer-Use 对齐动作（全部 async）：
 | `key("Return", modifiers=["command"])` | 按键（可带修饰键） |
 | `scroll(...)` / `drag(...)` / `wait(...)` | 滚动 / 拖拽 / 等待 |
 | `focus_app(app)` | 通过统一执行入口切换应用焦点；显式外部提交同样受策略约束 |
-| `execute(request, target=None, approval=None)` | 统一授权、重新观测、目标校验和动作派发 |
+| `execute(request, target=None, approval=None)` | 统一授权、重新观测、目标校验、持久事务认领和动作派发 |
 | `assert_state(...)` | 动作后帧断言（像素 diff + VLM 验证） |
 | `heal(...)` | 多定位器自愈：ax-label → ax-role → visual |
 | `som_view(...)` | Set-of-Mark 编号标注视图 |
-| `replay(script)` | 逐步回放语义化脚本，每步带帧断言 + 视觉守卫；共享事务迁移尚未完成 |
+| `replay(script)` | 逐步回放语义化脚本，每步带帧断言 + 视觉守卫；GUI 写共享持久事务与审批策略 |
 | `close()` | 释放资源；如注册过集群则注销 |
 
 所有直接 GUI 写共用 `ActionPolicy`。`READ` 和 `REVERSIBLE` 不需要审批；`UNKNOWN` 永远拒绝；`EXTERNAL_COMMIT` 要求 verb allowlist、L1/L2 目标和有效 HMAC `ApprovalToken`。缺 token 返回 `NEEDS_APPROVAL`，无效、过期或绑定不匹配返回 `DENIED`，L3 外部提交返回 `HANDOFF_REQUIRED`。审批绑定稳定目标身份和参数，执行前新鲜度独立复核；token 不是长期元素 ID，也不豁免陈旧检查。

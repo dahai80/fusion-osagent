@@ -29,10 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Bind `click_by` and the new `click_target` API to deterministic fresh-observation checks. Reject expired targets, driver/window generation changes, AX semantic/geometry drift, coordinate-space changes and changed L3 pixels without dispatching clicks; expose typed stale metadata and `ActResult` status.
 - Add fail-closed side-effect policy with HMAC approval tokens, verb allowlists, L3 commit handoff and policy audit/metrics. Approval binds action identity, stable target identity, parameters and expiry without recording secrets, signatures, text or sensitive parameters.
 - Add structured AX, URL, document/page-state, visual and explicit pixel-fallback postconditions. Conditions share each post-action observation and have bounded waits; business failures override pixel changes and malformed evidence fails closed.
+- Add a flock-guarded, atomically persisted action transaction journal. Duplicate requests return durable results, conflicting action identities are denied, interrupted writes require explicit recovery, and unavailable durable outcomes remain non-retryable.
 
 ### Changed
 
-- Route direct coordinate/semantic/human-like clicks, text, keys, scroll, drag and the new `focus_app` API through `DesktopAgent.execute()`. Legacy unbound text defaults to `UNKNOWN` and is denied; callers must explicitly declare reversible text input. Replay's shared transaction remains an unfinished runtime slice.
+- Route direct coordinate/semantic/human-like clicks, text, keys, scroll, drag and the new `focus_app` API through `DesktopAgent.execute()`. Legacy unbound text defaults to `UNKNOWN` and is denied; callers must explicitly declare reversible text input. Replay GUI writes now use the same execute path, transaction journal and approval policy while retaining frame assertions and keyed replay-ledger compatibility.
 - Classify possible-write timeouts, transport loss and unavailable post-action observations as non-retryable `UNKNOWN_OUTCOME` in executor, browser and VM adapters. Reads keep bounded retries, writes never blindly retry, and legacy `ok` is true only for `SUCCEEDED`.
 
 - Adopt the fusion docs-system v1.1 contract (app x developer): add `docs/product-page.md`, `docs/get-started.md`, `docs/api-reference.md`, `docs/config-reference.md`, `docs/architecture.md`, `docs/troubleshooting.md` with 12-key frontmatter, `CHANGELOG.md`, hardened `ci/validate_docs.py`, and a docs validation GitHub workflow.

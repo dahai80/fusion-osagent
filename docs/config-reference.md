@@ -43,6 +43,7 @@ source_of_truth:
 | `OSA_TRAJECTORY_SEED` | None | 拟人轨迹随机种子（默认按目标随机；设为固定值可复现轨迹） |
 | `OSA_APPROVAL_SECRET` | 空 | HMAC 外部提交审批密钥；为空时所有外部提交均拒绝。不会写入日志或审计 |
 | `OSA_EXTERNAL_COMMIT_ALLOWLIST` | 空 | 逗号分隔、大小写归一的外部提交 verb allowlist；默认空列表。`UNKNOWN` 不因加入 allowlist 而可执行 |
+| `OSA_TRANSACTION_JOURNAL_PATH` | `~/.fusion-osagent/transactions/actions.json` | 持久事务账本；记录动作状态、请求安全摘要与结果，不保存原始输入文本、密钥或签名。路径不可用时写操作 fail closed |
 
 ## 审计与报告
 

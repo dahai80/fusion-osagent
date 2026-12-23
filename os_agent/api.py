@@ -51,6 +51,7 @@ from os_agent.replayer import Replayer, ReplayReport
 from os_agent.som import SomAnnotator, SomView
 from os_agent.targets import StaleTargetError, TargetRegistry
 from os_agent.trajectory import TrajectoryConfig, bezier_path
+from os_agent.transaction import TransactionJournal
 from os_agent.translator import Script, Translator
 
 log = get_logger("os_agent.api")
@@ -141,6 +142,7 @@ class DesktopAgent:
         from os_agent.verification import PostconditionEvaluator
 
         self.verifier = PostconditionEvaluator(self.asserter)
+        self.transactions = TransactionJournal(self.cfg.transaction_journal_path)
         self.healer = Healer(self.cfg, self.perception)
         self.reasoner = Reasoner(self.cfg, self.mlx, self.som, masker=self.masker, metrics=self.metrics)
         # R6: share the reasoner's vlm_cache with perception so visual locate
@@ -566,6 +568,7 @@ class DesktopAgent:
     ) -> ActResult:
         actual_target = target or request.target
         t0 = time.monotonic()
+        replay_request = request.parameters.get("replay")
         if request.side_effect_class not in (SideEffect.READ, SideEffect.REVERSIBLE):
             rejection = self.policy.authorize(request, actual_target, approval)
             if rejection is not None:
@@ -578,6 +581,14 @@ class DesktopAgent:
                 locator = Locator(
                     kind="point", x=request.parameters.get("x1", 0.0), y=request.parameters.get("y1", 0.0)
                 )
+        elif replay_request is not None:
+            locator = actual_target.locator_fallbacks[0]
+            if locator.kind == "point":
+                actual_target = self.targets.issue(fresh, locator)
+                locator = None
+        else:
+            locator = None
+        if locator is not None:
             try:
                 actual_target = self.targets.issue(fresh, locator)
             except ContractError as exc:
@@ -601,7 +612,23 @@ class DesktopAgent:
                 "action", action_kind=request.verb, action_id=request.action_id, ok=False, error_code=code
             )
             return ActResult(status=ActStatus.STALE_TARGET, error_code=code, next_observation=fresh)
-        res = await self._dispatch_request(request, actual_target)
+        try:
+            identity_target = actual_target if request.target is not None or target is not None else None
+            duplicate = await asyncio.to_thread(self.transactions.begin, request, validated_target=identity_target)
+            if duplicate is not None:
+                return duplicate
+            await asyncio.to_thread(self.transactions.dispatched, request.action_id)
+            res = await self._dispatch_request(request, actual_target)
+        except ContractError as exc:
+            log.error("transaction dispatch marker failed action=%s error=%s", request.action_id, exc)
+            return ActResult(status=ActStatus.DENIED, error_code="ERR_TRANSACTION_JOURNAL")
+        except Exception as exc:
+            log.error(
+                "execute dispatch failed after transaction marker action=%s error=%s",
+                request.action_id,
+                type(exc).__name__,
+            )
+            res = {"ok": False, "outcome": "unknown", "error": "dispatch outcome unavailable", "retryable": False}
         ms = int((time.monotonic() - t0) * 1000)
         outcome_unknown = res.get("outcome") == "unknown"
         status = (
@@ -670,7 +697,7 @@ class DesktopAgent:
             approval_supplied=approval is not None,
             postcondition_count=len(request.postconditions),
         )
-        return ActResult(
+        result = ActResult(
             status=status,
             retryable=retryable,
             error_code=error_code,
@@ -678,6 +705,28 @@ class DesktopAgent:
             postcondition_results=postcondition_results,
             next_observation=after,
         )
+        try:
+            await asyncio.to_thread(self.transactions.complete, request.action_id, result=result)
+        except Exception as exc:
+            log.error("transaction result persistence failed action=%s error=%s", request.action_id, type(exc).__name__)
+            self.audit.record(
+                "action",
+                action_kind=request.verb,
+                action_id=request.action_id,
+                ok=False,
+                status=ActStatus.UNKNOWN_OUTCOME.value,
+                error_code="ERR_TRANSACTION_RESULT_UNAVAILABLE",
+            )
+            return ActResult(
+                status=ActStatus.UNKNOWN_OUTCOME,
+                error_code="ERR_TRANSACTION_RESULT_UNAVAILABLE",
+                observed_effect={
+                    "error": "durable result unavailable; inspect before recovery",
+                    "recovery_required": True,
+                },
+                next_observation=None,
+            )
+        return result
 
     async def _dispatch_request(self, request: ActRequest, target: Target) -> dict:
         locator = target.locator_fallbacks[0]

@@ -53,7 +53,9 @@ token 绑定 task/action/idempotency、verb、稳定目标身份、参数和过�
 
 写后验证由 `verification.py` 执行。AX 值/存在性、顶层 URL、document/page_state 标量路径、结构化视觉证据及显式像素回退共享每轮同一份 observation，避免不同条件观察到互相矛盾的状态；失败条件仅在 `Postcondition.timeout_s` 与请求 deadline 的共同上限内等待。格式错误或不可用证据 fail closed，业务条件不得被像素变化覆盖。可能写操作的适配器超时、响应丢失和写后观测失败返回不可盲重试的 `UNKNOWN_OUTCOME`，旧 `ActionResult.ok` 只投影 `SUCCEEDED`。
 
-本阶段不等于完整事务安全：replayer 直接 GUI 写尚未迁入同一事务，保留为后续任务。
+`transaction.py` 的 `TransactionJournal` 是所有 GUI 写与 replay 共用的持久事务边界。每次读改写由非重入 flock 保护，使用临时文件、`fsync` 和 `os.replace` 持久化 `CLAIMED` / `DISPATCHED` / `COMPLETED` 状态。相同 action ID 和请求摘要返回已保存结果而不再次派发；同一 ID 的不同动作参数、目标或后置条件返回 `ERR_TRANSACTION_ID_CONFLICT`。崩溃留下的未完成事务不会自动重执行；已派发外部提交返回 `UNKNOWN_OUTCOME`，其他未完成事务要求显式恢复。恢复必须提供 fresh observation 和 `approve_reexecution` 决策。结果保存失败也返回不可盲重试的 `UNKNOWN_OUTCOME`。`OSA_TRANSACTION_JOURNAL_PATH` 选择账本位置；文本、密钥和签名不以明文保存。
+
+Replay 的 GUI 写通过同一 `execute()` 入口，保留 `ReplayLedger.claim` 兼容及逐步帧断言，不再有 replay 审批旁路。显式 replay key 隔离不同运行的持久 action identity；无 key 时使用 `anonymous`，重复运行返回已完成结果而不重复执行。中断步骤报告 recovery required，不自动重放。纯等待步骤仍直接调用 executor，不属于 GUI mutation。
 
 ## 五道屏障
 

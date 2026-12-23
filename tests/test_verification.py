@@ -36,11 +36,11 @@ def tree(label: str = "Saved", **extra) -> str:
     )
 
 
-def request(*conditions: Postcondition) -> ActRequest:
+def request(*conditions: Postcondition, action_id: str = "verify-click") -> ActRequest:
     return ActRequest(
         task_id="verification",
-        action_id="verify-click",
-        idempotency_key="verify-click",
+        action_id=action_id,
+        idempotency_key=action_id,
         verb="click",
         deadline=time.time() + 30.0,
         parameters={"x": 1.0, "y": 2.0},
@@ -93,7 +93,10 @@ async def test_business_postcondition_overrides_pixel_change():
             ]
         )
         success = await agent.execute(
-            request(Postcondition(kind="ax_equals", path="AXWindow:title", expected="Error: payment rejected"))
+            request(
+                Postcondition(kind="ax_equals", path="AXWindow:title", expected="Error: payment rejected"),
+                action_id="verify-click-rejected",
+            )
         )
         assert success.status is ActStatus.SUCCEEDED
     finally:

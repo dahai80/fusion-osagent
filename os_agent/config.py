@@ -81,6 +81,12 @@ class OsaConfig:
         )
     )
     step_timeout_ms: int = field(default_factory=lambda: _env_int("OSA_STEP_TIMEOUT_MS", 5000))
+    transaction_journal_path: str = field(
+        default_factory=lambda: os.environ.get(
+            "OSA_TRANSACTION_JOURNAL_PATH",
+            os.path.join(os.path.expanduser("~"), ".fusion-osagent", "transactions", "actions.json"),
+        )
+    )
     step_latency_target_ms: int = field(default_factory=lambda: _env_int("OSA_LATENCY_TARGET_MS", 150))
     move_path_timeout_ms: int = field(
         default_factory=lambda: _env_int("OSA_MOVE_PATH_TIMEOUT_MS", 30000)
