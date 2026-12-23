@@ -53,6 +53,7 @@ extends it with `assert` / `heal` / `som_view` / `replay`.
 - `os_agent/ax_tree.py` — unified AX-tree parser (parse / find_by_label / find_by_role / collect_interactive / collect_sensitive / guess_role / strip_sensitive_labels).
 - `os_agent/image_cache.py` — shared decoded-image LRU cache (mask / SOM / diff reuse one decode per frame).
 - `os_agent/vlm_cache.py` — VLM result cache (TTL+LRU, keyed on model+prompt+image hash; skips re-inference on identical input).
+- `os_agent/capabilities.py` — typed, fail-closed execution capability metadata.
 - `os_agent/adapters/base.py` — `Locator`, `Screenshot`, `Adapter` protocol.
 - `os_agent/adapters/executor.py` — wraps `fusion-executor` `gui_action` (18 GuiAction kinds).
 - `os_agent/adapters/mlx.py` — wraps `fusion-mlx` multimodal chat.
@@ -152,6 +153,30 @@ L1 contracts only; no live browser acceptance or baseline improvement has been
 demonstrated yet. The client currently resolves from the sibling editable
 checkout; clean package installation is blocked by upstream publication issue
 `fusion-browser` #47.
+
+### Honest host-background and VM capabilities
+
+`await agent.capabilities()` queries the selected execution adapter and returns
+schema `1.0` metadata for `background_read`, `background_write`,
+`requires_focus`, `guest_ax` and `idempotency_support`. `execution_scope` and
+`isolated_from_host` are separate: guest isolation is not host-background
+execution, and guest input can still take the guest pointer/focus.
+
+A live adapter must return all five fields as booleans. Missing or malformed
+upstream metadata returns `None` for every field with `source="unavailable"`
+and `ERR_CAPABILITIES_UNAVAILABLE` or `ERR_INVALID_CAPABILITIES`; screenshots,
+AX permission and VM existence never become optimistic capability claims.
+Stub results explicitly use `source="stub"` and are not production evidence.
+The VM query does not start or restore a guest. Unsupported host-app focus and
+horizontal guest scrolling return non-retryable `ERR_UNSUPPORTED_CAPABILITY`
+before dispatch.
+
+Live capability publication is pending `fusion-executor` #82 and
+`fusion-autotest` #69. Current acceptance found host screenshot/AX access
+blocked by missing Screen Recording/Accessibility permissions; a clean cloned
+guest booted but its helper did not become ready within 240 seconds. The
+temporary clone was removed and `golden` was not started or modified. No real
+host-background task, guest AX or guest idempotency support is claimed.
 
 Programmatic:
 

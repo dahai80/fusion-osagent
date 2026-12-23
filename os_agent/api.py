@@ -26,6 +26,7 @@ from os_agent.adapters.browser import BrowserAdapter, StubBrowserAdapter
 from os_agent.adapters.executor import ExecutorAdapter, StubExecutorAdapter
 from os_agent.adapters.mlx import MlxAdapter, StubMlxAdapter
 from os_agent.audit_log import AuditLog
+from os_agent.capabilities import ExecutionCapabilities
 from os_agent.config import OsaConfig
 from os_agent.contracts import (
     ActRequest,
@@ -172,6 +173,24 @@ class DesktopAgent:
             observation.generation,
         )
         return observation
+
+    async def capabilities(self) -> ExecutionCapabilities:
+        query = getattr(self.executor, "capabilities", None)
+        if not callable(query):
+            from os_agent.capabilities import unavailable_capabilities
+
+            log.error("execution adapter has no capability query adapter=%s", self.executor.name)
+            return unavailable_capabilities(guest=self.cfg.sandbox_mode == "vm")
+        result = await query()
+        log.info(
+            "execution capabilities scope=%s source=%s background_write=%s guest_ax=%s error=%s",
+            result.execution_scope,
+            result.source,
+            result.background_write,
+            result.guest_ax,
+            result.error_code,
+        )
+        return result
 
     async def screenshot(self) -> Screenshot:
         t0 = time.monotonic()

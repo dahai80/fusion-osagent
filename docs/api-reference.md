@@ -37,6 +37,7 @@ Computer-Use 对齐动作（全部 async）：
 
 | 方法 | 说明 |
 |------|------|
+| `capabilities()` | 查询所选宿主或 VM 执行器的真实能力；缺失元数据返回 `None` 字段和 `ERR_CAPABILITIES_UNAVAILABLE`，不作乐观推断 |
 | `screenshot()` | 捕获当前帧 |
 | `observe(task_id="")` | 返回 schema 1.0 的 TTL 绑定 `Observation`，包含 driver、代次和逻辑点坐标空间；`browser:` 任务优先协议观测 |
 | `click(x, y)` | 逻辑坐标点击；旧坐标仅获得同帧 point target，不能跨快照免检 |
@@ -59,6 +60,8 @@ Computer-Use 对齐动作（全部 async）：
 `ActRequest.postconditions` 支持 AX 值/存在性、顶层浏览器 URL、document/page_state 标量路径、结构化视觉证据及显式像素变化回退。所有条件共享同一份写后观测；不满足条件会在 `Postcondition.timeout_s` 和请求 deadline 的共同上限内重新观测，超时结果为 `FAILED`。像素变化不能覆盖业务条件失败，错误证据 fail closed。可能写操作的超时、响应丢失或写后观测失败返回不可盲重试的 `UNKNOWN_OUTCOME`；旧 `ActionResult.ok` 仅投影 `SUCCEEDED`。非 READ 成功结果的 `next_observation` 是写后观测；READ 保留派发前观测，UNKNOWN 写后观测失败时该字段为空。策略不会把密钥、token 签名、输入文本或敏感参数写入日志或审计。
 
 `task_id="browser:..."` 路由到浏览器协议观测。`execute()` 支持浏览器 `navigate`（`text` 为 URL）、typed-target `click` 和 `type`，并复用 URL/AX 后置条件；无目标的 navigate 使用 `browser-root` 语义目标。其他写操作要求元素目标，key、focus、drag 明确返回 `ERR_UNSUPPORTED_BROWSER_ACTION`；scroll 在上游 #45 前也不可用。真实客户端缺 viewport/capture 尺寸与 CSS 映射（#46）时协议观测降级桌面，不把 stub 尺寸当成生产能力。
+
+能力元数据由 `os_agent.capabilities.ExecutionCapabilities` 返回：五个能力字段是 `bool | None`，另有 `execution_scope`、`isolated_from_host`、`source`、`schema_version` 和 `error_code`。只有完整布尔元数据标记为 `live`；stub 是显式合成值。VM 隔离不等于宿主后台执行。VM 横向滚动与宿主应用聚焦拒绝派发，返回 `retryable=False` 和 `ERR_UNSUPPORTED_CAPABILITY`。真实能力协议由上游 `fusion-executor` #82 和 `fusion-autotest` #69 跟踪。
 
 ## 周边模块（编程接口）
 

@@ -20,11 +20,18 @@ lost response may follow an already-applied GUI mutation.
 from __future__ import annotations
 
 import asyncio
+import json
 from typing import Any
 
 from fusion_core import get_logger
 
 from os_agent.adapters.base import Locator, Screenshot
+from os_agent.capabilities import (
+    ExecutionCapabilities,
+    capabilities_from_payload,
+    host_capabilities,
+    unavailable_capabilities,
+)
 from os_agent.config import OsaConfig, points_to_pixels
 
 log = get_logger("os_agent.adapters.executor")
@@ -43,6 +50,7 @@ KIND_SCREENSHOT = "screenshot"
 KIND_INSPECT_TREE = "inspect_tree"
 KIND_WAIT = "wait"
 KIND_FOCUS_APP = "focus_app"
+KIND_CAPABILITIES = "capabilities"
 
 
 class ExecutorAdapter:
@@ -59,6 +67,36 @@ class ExecutorAdapter:
             log.info("executor connect sock=%s", self.cfg.executor_sock)
             self._ex = FusionSandboxExecutor(sock_path=self.cfg.executor_sock)
         return self._ex
+
+    async def capabilities(self) -> ExecutionCapabilities:
+        def _query() -> Any:
+            executor = self._ensure()
+            method = getattr(executor, "capabilities", None)
+            if callable(method):
+                return method()
+            return executor.gui_action({"kind": KIND_CAPABILITIES})
+
+        try:
+            result = await asyncio.wait_for(asyncio.to_thread(_query), timeout=5.0)
+        except Exception as exc:
+            log.warning("executor capability query unavailable: %s", type(exc).__name__)
+            return unavailable_capabilities(guest=False)
+        if isinstance(result, dict):
+            payload: Any = result
+        elif getattr(result, "ok", False):
+            try:
+                payload = json.loads(result.node_tree)
+            except (TypeError, ValueError):
+                log.warning("executor capability query returned malformed metadata")
+                return unavailable_capabilities(guest=False, error_code="ERR_INVALID_CAPABILITIES")
+        else:
+            log.warning("executor capability query unsupported: %s", getattr(result, "error", "unavailable"))
+            return unavailable_capabilities(guest=False)
+        capabilities = capabilities_from_payload(payload, guest=False)
+        if capabilities is None:
+            log.warning("executor capability query returned incomplete metadata")
+            return unavailable_capabilities(guest=False, error_code="ERR_INVALID_CAPABILITIES")
+        return capabilities
 
     async def _run(self, action: dict) -> dict:
         raw_timeout = self.cfg.step_timeout_ms / 1000.0
@@ -274,6 +312,9 @@ class StubExecutorAdapter:
         self._shot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
         self._tree = tree or '{"role":"AXWindow","children":[{"role":"AXButton","label":"OK","frame":[0,0,40,20]}]}'
         log.info("stub executor ready")
+
+    async def capabilities(self) -> ExecutionCapabilities:
+        return host_capabilities(source="stub")
 
     async def screenshot(self) -> Screenshot:
         self.calls.append({"kind": KIND_SCREENSHOT})

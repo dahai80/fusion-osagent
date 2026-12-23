@@ -51,6 +51,7 @@ API 对齐 Claude Computer Use 的 `computer` 工具
 - `os_agent/ax_tree.py` —— 统一 AX 树解析器（parse / find_by_label / find_by_role / collect_interactive / collect_sensitive / guess_role / strip_sensitive_labels）。
 - `os_agent/image_cache.py` —— 共享解码图像 LRU 缓存（mask / SOM / diff 复用同一帧的单次解码）。
 - `os_agent/vlm_cache.py` —— VLM 结果缓存（TTL+LRU，键为 model+prompt+图像哈希；相同输入跳过重复推理）。
+- `os_agent/capabilities.py` —— 带类型、失败关闭的执行能力元数据。
 - `os_agent/adapters/base.py` —— `Locator`、`Screenshot`、`Adapter` 协议。
 - `os_agent/adapters/executor.py` —— 封装 `fusion-executor` 的 `gui_action`（18 种 GuiAction）。
 - `os_agent/adapters/mlx.py` —— 封装 `fusion-mlx` 多模态对话。
@@ -143,6 +144,25 @@ node ID，与桌面写共享新鲜度、审批、事务和后置条件路径。
 所以真实客户端观测会降级，不伪造几何。stub 的 `1280x800` 仅用于 L1 契约测试；
 尚未证明真实浏览器验收或基线改善。当前客户端来自兄弟仓 editable 安装；干净环境
 包安装仍受上游发布 issue `fusion-browser` #47 阻塞。
+
+### 如实的宿主后台与 VM 能力声明
+
+`await agent.capabilities()` 查询当前选择的执行适配器，返回 schema `1.0`
+的 `background_read`、`background_write`、`requires_focus`、`guest_ax` 和
+`idempotency_support`。`execution_scope` 与 `isolated_from_host` 独立表示：
+guest 隔离不等于宿主后台执行，guest 内输入仍可能占用 guest 指针和焦点。
+
+真实适配器必须把五个字段全部返回为布尔值。上游元数据缺失或格式错误时，五字段
+均为 `None`，`source="unavailable"`，错误码为
+`ERR_CAPABILITIES_UNAVAILABLE` 或 `ERR_INVALID_CAPABILITIES`；不得从截图、AX
+权限或 VM 存在推断能力。stub 结果显式使用 `source="stub"`，不是生产证据。VM
+能力查询不会启动或恢复 guest。不支持的宿主应用聚焦和 guest 横向滚动在派发前
+返回不可重试的 `ERR_UNSUPPORTED_CAPABILITY`。
+
+真实能力发布仍受 `fusion-executor` #82 和 `fusion-autotest` #69 阻塞。本次实测中，
+宿主截图/AX 因缺少 Screen Recording/Accessibility 权限失败；干净克隆 guest 已启动，
+但 helper 在 240 秒内未就绪。临时克隆已删除，`golden` 未启动、未修改。不声称真实
+宿主后台任务、guest AX 或 guest 幂等能力已验证。
 
 编程式调用：
 
@@ -338,7 +358,7 @@ claimed-but-never-done 的 seq 收进 `interrupted()`，两条回放路径都会
 
 ## 沙箱执行后端（issue #9）
 
-`OSA_SANDBOX_MODE=host`（默认，全能力）vs `OSA_SANDBOX_MODE=vm`（不可信任务）。
+`OSA_SANDBOX_MODE=host`（默认，使用宿主执行器）vs `OSA_SANDBOX_MODE=vm`（不可信任务）；后台输入等能力以 `capabilities()` 的实测元数据为准。
 vm 模式把执行委托给 fusion-autotest VM fleet（issue #37，terminal-mac 模式）的一次性
 macOS guest：guest 内助手负责截屏与输入，宿主指针、剪贴板、已登录会话对 agent 不可见。
 

@@ -47,6 +47,12 @@ source_of_truth:
 
 当前生产客户端的 `SessionInfo` 不提供 viewport/capture 尺寸，也没有 CSS 页面坐标到截图坐标的映射。缺少尺寸时不伪造 `1280x800` 或 root frame，观测直接降级桌面，因此真实生产 L1 仍被上游 #46 阻塞。stub 的 `1280x800` 仅用于契约回归，不是真实验收。
 
+## 执行能力声明
+
+`capabilities.py` 定义 schema `1.0` 的 `ExecutionCapabilities`。`DesktopAgent.capabilities()` 调用实际选择的宿主或 VM 适配器，查询 `background_read`、`background_write`、`requires_focus`、`guest_ax` 和 `idempotency_support`，并独立返回 `execution_scope` 与 `isolated_from_host`。VM guest 与宿主隔离不表示支持宿主后台读写，也不表示 guest 内非侵入输入。
+
+缺少上游能力协议时五个字段均为 `None`，`source="unavailable"`，错误码为 `ERR_CAPABILITIES_UNAVAILABLE`；元数据不完整或 schema 不兼容时返回 `ERR_INVALID_CAPABILITIES`。只有完整布尔值才标记 `source="live"`；stub 值显式标记 `source="stub"`，不能作为生产证据。截图、AX/TCC 权限、VM 存在或通用客户端方法都不用于推断能力。宿主查询使用官方 `capabilities()` 方法或 typed `gui_action`；guest 查询通过已有邮箱 `capabilities` 请求，均不启动或恢复 guest。VM 横向滚动和宿主应用聚焦在派发前返回不可重试的 `ERR_UNSUPPORTED_CAPABILITY`。
+
 ## 统一动作策略
 
 `policy.py` 的 `ActionPolicy` 与 `ApprovalToken` 是外部提交边界，`DesktopAgent.execute()` 是所有直接 GUI 写的统一事务入口。直接坐标、AX/视觉定位点击、类人 move+click、文本、按键、滚动、拖拽和应用聚焦均在授权及重新观测后才派发。宿主写不存在 hover 或 focus 预授权旁路。

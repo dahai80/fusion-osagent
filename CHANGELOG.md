@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Add `DesktopAgent.capabilities()` and schema-versioned execution metadata for background read/write, focus requirements, guest AX and idempotency support. Host and guest scope/isolation stay distinct; unavailable or malformed upstream metadata fails closed with `None` values. VM horizontal scroll and host-app focus return explicit non-retryable unsupported-capability errors before dispatch. Real host capability metadata and clean-guest readiness remain blocked by `fusion-executor` #82 and `fusion-autotest` #69; no live background-automation claim is made.
 - Add the deterministic benchmark runner, `benchmark run` CLI and generated v1.1.4 stub baseline. The report counts every attempt and includes fingerprints, failure classes and 95% Wilson intervals; it is not a live-GUI score.
 - Add schema-versioned immutable Observe/Act contracts, `DesktopAgent.observe()` and tier-specific snapshot TTLs. Targets reject expiry, generation changes and coordinate-space drift.
 - Bind `click_by` and the new `click_target` API to deterministic fresh-observation checks. Reject expired targets, driver/window generation changes, AX semantic/geometry drift, coordinate-space changes and changed L3 pixels without dispatching clicks; expose typed stale metadata and `ActResult` status.

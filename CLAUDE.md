@@ -90,7 +90,7 @@ Supporting modules: `ax_tree.py` (the ONE unified AX-tree parser — don't write
 
 ## Configuration
 
-All knobs are env-driven `OSA_*` vars consumed by `OsaConfig` (`os_agent/config.py`) — stub mode, model names, timeouts, breaker (`OSA_BREAKER_*`), audit path/rotation (`OSA_AUDIT_*`), cluster dir/agent id (`OSA_CLUSTER_DIR`, `OSA_AGENT_ID`), trajectory seed, sandbox mode (`OSA_SANDBOX_MODE=host|vm`; `host` is default and full-capability, `vm` is for untrusted tasks) and VM guest name (`OSA_VM_NAME`). Add new config there; don't read env vars ad hoc elsewhere. Stub mode skips cluster wiring entirely.
+All knobs are env-driven `OSA_*` vars consumed by `OsaConfig` (`os_agent/config.py`) — stub mode, model names, timeouts, breaker (`OSA_BREAKER_*`), audit path/rotation (`OSA_AUDIT_*`), cluster dir/agent id (`OSA_CLUSTER_DIR`, `OSA_AGENT_ID`), trajectory seed, sandbox mode (`OSA_SANDBOX_MODE=host|vm`; `host` is the default host executor, `vm` is for untrusted tasks; runtime background/guest support comes only from `DesktopAgent.capabilities()`) and VM guest name (`OSA_VM_NAME`). Add new config there; don't read env vars ad hoc elsewhere. Stub mode skips cluster wiring entirely.
 
 Config governance (issue #5): API-key resolution is delegated, not local — `OsaConfig.fusion_mlx_api_key` is a one-line call to `fusion_core.config.client_key()` (alias chain `FUSION_CLIENT_KEY` → `FUSION_MLX_API_KEY` → `MLX_API_KEY`). Never reimplement key resolution or env fallbacks in this repo; the convention lives in `architecture/config-conventions.md` in the monorepo.
 
