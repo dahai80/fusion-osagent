@@ -140,6 +140,7 @@ from os_agent.config import OsaConfig
 async def main():
     agent = DesktopAgent(OsaConfig(stub_mode=True))  # real mode: stub_mode=False
     shot = await agent.screenshot()
+    observation = await agent.observe()  # versioned, TTL-bound snapshot contract
     await agent.click(100.0, 200.0)
     res = await agent.click_by("OK")  # dual-track: AX first, visual fallback
     await agent.type_text("hello")

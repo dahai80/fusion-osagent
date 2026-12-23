@@ -8,7 +8,7 @@ title: { zh: "fusion-osagent 架构", en: "fusion-osagent architecture" }
 audience: engineer
 status: draft
 version: 1.1.4
-updated: 2026-11-07
+updated: 2026-12-23
 owner: "@dahai"
 source_of_truth:
   - README.md
@@ -34,6 +34,12 @@ source_of_truth:
 ```
 
 `DesktopAgent` 是唯一编程入口；`Perception` 做双轨定位（AX 搜索 → 视觉 grounding）；四个适配器把兄弟包包成统一 `Adapter` 协议（`adapters/base.py`：`Locator` / `Screenshot` / `Adapter`）。
+
+## Observe/Act 契约
+
+`contracts.py` 定义 schema `1.0` 的不可变 `Observation`、`Target`、`ActRequest`、`ActResult` 与结构化 `Postcondition`。`DesktopAgent.observe()` 通过现有 `Perception.capture()` 保留旧 API 兼容，同时绑定截图/AX、逻辑点坐标空间、driver/owner 与代次。
+
+观测按层过期：L1/L2 默认 15 秒，L3 默认 5 秒。导航、窗口/页面代次或坐标空间变化必须重观测；`Target.assert_current()` 对过期、代次变化、坐标漂移 fail closed。浏览器 L1 与执行前指纹复核由后续纵切片接入。
 
 ## 五道屏障
 

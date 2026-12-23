@@ -137,6 +137,7 @@ from os_agent.config import OsaConfig
 async def main():
     agent = DesktopAgent(OsaConfig(stub_mode=True))  # 真实模式：stub_mode=False
     shot = await agent.screenshot()
+    observation = await agent.observe()  # 带版本和 TTL 的快照契约
     await agent.click(100.0, 200.0)
     res = await agent.click_by("OK")  # 双轨：先 AX，视觉兜底
     await agent.type_text("hello")

@@ -70,6 +70,8 @@ class OsaConfig:
         default_factory=lambda: os.environ.get("OSA_AGENT_STUDIO_URL", "http://localhost:11440")
     )
     scale_factor: float = field(default_factory=lambda: _env_float("OSA_SCALE_FACTOR", 2.0))
+    snapshot_ttl_l1_l2: float = field(default_factory=lambda: _env_float("OSA_SNAPSHOT_TTL_L1_L2", 15.0))
+    snapshot_ttl_l3: float = field(default_factory=lambda: _env_float("OSA_SNAPSHOT_TTL_L3", 5.0))
     step_timeout_ms: int = field(default_factory=lambda: _env_int("OSA_STEP_TIMEOUT_MS", 5000))
     step_latency_target_ms: int = field(default_factory=lambda: _env_int("OSA_LATENCY_TARGET_MS", 150))
     move_path_timeout_ms: int = field(
@@ -169,6 +171,12 @@ class OsaConfig:
         if c.scale_factor <= 0:
             log.warning("scale_factor=%s clamped to 2.0", c.scale_factor)
             c.scale_factor = 2.0
+        if c.snapshot_ttl_l1_l2 <= 0:
+            log.warning("snapshot_ttl_l1_l2=%s clamped to 15.0", c.snapshot_ttl_l1_l2)
+            c.snapshot_ttl_l1_l2 = 15.0
+        if c.snapshot_ttl_l3 <= 0:
+            log.warning("snapshot_ttl_l3=%s clamped to 5.0", c.snapshot_ttl_l3)
+            c.snapshot_ttl_l3 = 5.0
         # Issue #9: sandbox_mode must be a known backend; a typo would silently
         # fall through to an unconstructed adapter.
         if c.sandbox_mode not in ("host", "vm"):

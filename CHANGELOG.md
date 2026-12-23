@@ -8,7 +8,7 @@ title: { zh: "fusion-osagent 变更日志", en: "fusion-osagent changelog" }
 audience: engineer
 status: draft
 version: 1.1.4
-updated: 2026-12-01
+updated: 2026-12-23
 owner: "@dahai"
 source_of_truth:
   - CHANGELOG.md
@@ -23,6 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+
+- Add the deterministic benchmark runner, `benchmark run` CLI and generated v1.1.4 stub baseline. The report counts every attempt and includes fingerprints, failure classes and 95% Wilson intervals; it is not a live-GUI score.
+- Add schema-versioned immutable Observe/Act contracts, `DesktopAgent.observe()` and tier-specific snapshot TTLs. Targets reject expiry, generation changes and coordinate-space drift.
 
 - Adopt the fusion docs-system v1.1 contract (app x developer): add `docs/product-page.md`, `docs/get-started.md`, `docs/api-reference.md`, `docs/config-reference.md`, `docs/architecture.md`, `docs/troubleshooting.md` with 12-key frontmatter, `CHANGELOG.md`, hardened `ci/validate_docs.py`, and a docs validation GitHub workflow.
 

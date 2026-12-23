@@ -25,6 +25,7 @@ from os_agent.adapters.browser import BrowserAdapter, StubBrowserAdapter
 from os_agent.adapters.executor import ExecutorAdapter, StubExecutorAdapter
 from os_agent.adapters.mlx import MlxAdapter, StubMlxAdapter
 from os_agent.config import OsaConfig, pixels_to_points
+from os_agent.contracts import Observation, Tier
 from os_agent.mask import SensitiveMasker
 
 log = get_logger("os_agent.perception")
@@ -65,6 +66,8 @@ class Perception:
     ) -> None:
         self.cfg = cfg
         self.executor = executor
+        self.generation = 0
+        self._driver_generation_keys: dict[str, str] = {}
         self.mlx = mlx
         self.browser = browser
         # E4: accept a shared masker so reasoner + perception use one instance
@@ -86,6 +89,31 @@ class Perception:
             except Exception as e:
                 log.warning("AX inspect failed: %s — fallback to screenshot", e)
         return await self.executor.screenshot()
+
+    async def observe(self, prefer_ax: bool = True) -> Observation:
+        shot = await self.capture(prefer_ax=prefer_ax)
+        shot.meta.setdefault("owner_id", getattr(self, "owner_id", "local"))
+        tier = Tier.L2 if shot.has_ax else Tier.L3
+        driver_id = str(shot.meta.get("driver_id", "stub-executor" if self.cfg.stub_mode else self.executor.name))
+        keys = {
+            key: str(shot.meta[key])
+            for key in ("owner_id", "app_id", "window_id", "page_id", "generation")
+            if key in shot.meta
+        }
+        key = driver_id
+        if self._driver_generation_keys.get(key, keys) != keys:
+            self.generation += 1
+            self._driver_generation_keys[key] = keys
+            log.info("observation generation changed driver=%s generation=%d", driver_id, self.generation)
+        if keys.get("generation") is not None:
+            self.generation = int(keys["generation"])
+        return Observation.from_screenshot(
+            shot,
+            driver_id=driver_id,
+            tier=tier,
+            generation=self.generation,
+            cfg=self.cfg,
+        )
 
     async def locate(self, query: str, shot: Screenshot | None = None) -> PerceptionResult:
         shot = shot or await self.capture(prefer_ax=True)

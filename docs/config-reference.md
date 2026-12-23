@@ -8,7 +8,7 @@ title: { zh: "fusion-osagent 配置参考", en: "fusion-osagent config reference
 audience: engineer
 status: draft
 version: 1.1.4
-updated: 2026-11-07
+updated: 2026-12-23
 owner: "@dahai"
 source_of_truth:
   - README.md
@@ -36,6 +36,8 @@ source_of_truth:
 | 变量 | 默认 | 说明 |
 |------|------|------|
 | `OSA_INSPECT_TIMEOUT_MS` | 15000 | AX 遍历超时（ms），防止 AX 卡死 |
+| `OSA_SNAPSHOT_TTL_L1_L2` | 15 | 协议/AX 观测与元素目标有效期（秒），过期必须重观测 |
+| `OSA_SNAPSHOT_TTL_L3` | 5 | 视觉观测与元素目标有效期（秒），过期必须重观测 |
 | `OSA_ASSERT_DIFF_THRESHOLD` | 0.002 | 动作后帧断言的像素 diff 阈值 |
 | `OSA_PLANNER_MAX_HEAL_CYCLES` | 4 | 自愈循环上限 |
 | `OSA_TRAJECTORY_SEED` | None | 拟人轨迹随机种子（默认按目标随机；设为固定值可复现轨迹） |

@@ -26,6 +26,7 @@ from os_agent.adapters.executor import ExecutorAdapter, StubExecutorAdapter
 from os_agent.adapters.mlx import MlxAdapter, StubMlxAdapter
 from os_agent.audit_log import AuditLog
 from os_agent.config import OsaConfig
+from os_agent.contracts import Observation
 from os_agent.crop_zoom import CropResult, CropZoomer
 from os_agent.healer import Healer
 from os_agent.loops.autotest import AutotestLoop
@@ -100,6 +101,7 @@ class DesktopAgent:
 
         self.cluster_health = None if self.cfg.stub_mode else build_cluster_health()
         self.registry = NodeRegistry()
+        self._owner_id = self.node_id
         if not self.cfg.stub_mode:
             self.mlx.node_id = self.node_id
             if self.cluster_health is not None:
@@ -119,6 +121,7 @@ class DesktopAgent:
         # instances with split masked_count + LRU caches).
         self.masker = SensitiveMasker()
         self.perception = Perception(self.cfg, self.executor, self.mlx, self.browser, masker=self.masker)
+        self.perception.owner_id = self.node_id
         self.som = SomAnnotator(self.cfg)
         self.asserter = FrameAsserter(self.cfg, self.mlx, masker=self.masker)
         self.healer = Healer(self.cfg, self.perception)
@@ -137,6 +140,17 @@ class DesktopAgent:
         # visually jarring and a bot fingerprint.
         self._cursor_pos: tuple[float, float] = (0.0, 0.0)
         log.info("DesktopAgent ready stub=%s mlx=%s", self.cfg.stub_mode, self.mlx.model)
+
+    async def observe(self) -> Observation:
+        observation = await self.perception.observe(prefer_ax=True)
+        log.info(
+            "observe driver=%s tier=%s snapshot=%s generation=%d",
+            observation.driver_id,
+            observation.tier,
+            observation.snapshot_id,
+            observation.generation,
+        )
+        return observation
 
     async def screenshot(self) -> Screenshot:
         t0 = time.monotonic()
