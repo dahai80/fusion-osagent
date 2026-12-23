@@ -41,7 +41,7 @@ source_of_truth:
 
 观测按层过期：L1/L2 默认 15 秒，L3 默认 5 秒。导航、窗口几何/页面代次或坐标空间变化必须重观测；`Perception.observation_for()` 为每个 driver 记录代次证据，首次观测建立基线，后续变化递增代次。
 
-`TargetRegistry` 从 AX 节点的确定性语义和逻辑点几何生成目标指纹。`DesktopAgent.click_by()` 和 `click_target()` 在执行前重新观测并验证：过期、代次、driver、坐标空间、AX 语义/几何或 L3 完整像素证据变化均返回 `STALE_TARGET`，不得派发点击。新的 `snapshot_id` 本身不是失效原因，因为合法重观测必然产生新快照。浏览器 L1 与结构化后置条件由后续纵切片接入。
+`TargetRegistry` 从 AX 节点的确定性语义和逻辑点几何生成目标指纹。`DesktopAgent.click_by()` 和 `click_target()` 在执行前重新观测并验证：过期、代次、driver、坐标空间、AX 语义/几何或 L3 完整像素证据变化均返回 `STALE_TARGET`，不得派发点击。新的 `snapshot_id` 本身不是失效原因，因为合法重观测必然产生新快照。浏览器 L1 由后续纵切片接入。
 
 ## 统一动作策略
 
@@ -51,7 +51,9 @@ source_of_truth:
 
 token 绑定 task/action/idempotency、verb、稳定目标身份、参数和过期时间，不绑定一次性 `snapshot_id`。目标身份包含 element token、语义/几何指纹、driver、generation、完整坐标空间和 tier。这分离了“批准了哪个目标”与“执行时目标仍有效”两个判断；前者由签名证明，后者由每次写前的 `TargetRegistry.validate()` 证明。策略审计与指标仅记录分类、结果和安全摘要，不记录密钥、签名、文本或敏感参数。
 
-本阶段不等于完整事务安全：结构化后置条件尚未执行，replayer 直接 GUI 写尚未迁入同一事务，这两项保留为后续任务。
+写后验证由 `verification.py` 执行。AX 值/存在性、顶层 URL、document/page_state 标量路径、结构化视觉证据及显式像素回退共享每轮同一份 observation，避免不同条件观察到互相矛盾的状态；失败条件仅在 `Postcondition.timeout_s` 与请求 deadline 的共同上限内等待。格式错误或不可用证据 fail closed，业务条件不得被像素变化覆盖。可能写操作的适配器超时、响应丢失和写后观测失败返回不可盲重试的 `UNKNOWN_OUTCOME`，旧 `ActionResult.ok` 只投影 `SUCCEEDED`。
+
+本阶段不等于完整事务安全：replayer 直接 GUI 写尚未迁入同一事务，保留为后续任务。
 
 ## 五道屏障
 

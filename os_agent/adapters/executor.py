@@ -12,14 +12,14 @@ GuiAction kinds (verified v0.2.9):
 
 The upstream client is synchronous (blocking UDS round-trip). Every call is
 offloaded to a worker thread via asyncio.to_thread so the event loop is never
-blocked and asyncio.wait_for / step_timeout_ms can actually interrupt a slow
-gui_action (D1 fix). A per-call timeout + one retry make the adapter robust.
+blocked and asyncio.wait_for / step_timeout_ms can actually bound a slow
+gui_action. Reads retry once; writes never blindly retry because a timeout or
+lost response may follow an already-applied GUI mutation.
 """
 
 from __future__ import annotations
 
 import asyncio
-import time
 from typing import Any
 
 from fusion_core import get_logger
@@ -61,47 +61,40 @@ class ExecutorAdapter:
         return self._ex
 
     async def _run(self, action: dict) -> dict:
-        """Offload the blocking gui_action to a thread; timeout + one retry.
-
-        E4: the module docstring promises "one retry" but the old impl made a
-        single attempt. Now it retries once on timeout/exception (matching the
-        docstring) so a transient UDS hiccup does not fail the whole step.
-        """
         raw_timeout = self.cfg.step_timeout_ms / 1000.0
         timeout = max(raw_timeout, 5.0)
         if timeout > raw_timeout:
             log.warning("executor step_timeout_ms=%d clamped to %.1fs floor", self.cfg.step_timeout_ms, timeout)
-        last_err = None
-        for attempt in range(2):  # initial + one retry
 
-            def _do() -> dict:
-                res = self._ensure().gui_action(action)
-                return {"ok": res.ok, "error": res.error, "kind": action.get("kind")}
+        def _do() -> dict:
+            res = self._ensure().gui_action(action)
+            return {"ok": res.ok, "error": res.error, "kind": action.get("kind")}
 
-            try:
-                res = await asyncio.wait_for(asyncio.to_thread(_do), timeout=timeout)
-                if not res.get("ok"):
-                    log.warning(
-                        "executor %s failed (attempt %d): %s", action.get("kind"), attempt + 1, res.get("error")
-                    )
-                    last_err = res.get("error")
-                    # a logical failure (e.g. "no such element") is not going to
-                    # be fixed by retrying — only retry transient transport errors.
-                    return res
-                return res
-            except TimeoutError:
-                last_err = "executor timeout"
-                log.error("executor %s timed out after %.1fs (attempt %d)", action.get("kind"), timeout, attempt + 1)
-                self._ex = None
-                if attempt < 1:
-                    time.sleep(0.3)
-            except Exception as e:
-                last_err = str(e)
-                log.error("executor %s raised (attempt %d): %s", action.get("kind"), attempt + 1, e)
-                self._ex = None  # broken connection; force reconnect next call
-                if attempt < 1:
-                    time.sleep(0.3)
-        return {"ok": False, "error": last_err or "executor failed", "kind": action.get("kind")}
+        try:
+            res = await asyncio.wait_for(asyncio.to_thread(_do), timeout=timeout)
+            if not res.get("ok"):
+                log.warning("executor %s failed: %s", action.get("kind"), res.get("error"))
+            return res
+        except TimeoutError:
+            log.error("executor %s timed out after %.1fs; outcome is unknown", action.get("kind"), timeout)
+            self._ex = None
+            return {
+                "ok": False,
+                "outcome": "unknown",
+                "error": "executor timeout",
+                "retryable": False,
+                "kind": action.get("kind"),
+            }
+        except Exception as e:
+            log.error("executor %s transport failed; outcome is unknown: %s", action.get("kind"), e)
+            self._ex = None
+            return {
+                "ok": False,
+                "outcome": "unknown",
+                "error": str(e),
+                "retryable": False,
+                "kind": action.get("kind"),
+            }
 
     async def screenshot(self) -> Screenshot:
         res = await self._gui_result(KIND_SCREENSHOT)
@@ -150,13 +143,13 @@ class ExecutorAdapter:
                 log.error("executor %s timed out after %.1fs (attempt %d)", kind, timeout, attempt + 1)
                 self._ex = None
                 if attempt < 1:
-                    time.sleep(0.3)
+                    await asyncio.sleep(0.3)
             except Exception as e:
                 last_err = str(e)
                 log.error("executor %s raised (attempt %d): %s", kind, attempt + 1, e)
                 self._ex = None
                 if attempt < 1:
-                    time.sleep(0.3)
+                    await asyncio.sleep(0.3)
         return _GuiResultError(last_err or f"executor failed: {kind}")
 
     async def click(self, loc: Locator, button: str = "left") -> dict:
@@ -206,7 +199,13 @@ class ExecutorAdapter:
         for pt in points:
             if _time.monotonic() > deadline:
                 log.error("move_path exceeded whole-path budget %dms — stopping", self.cfg.move_path_timeout_ms)
-                return {"ok": False, "error": "move_path timeout", "kind": "move_path"}
+                return {
+                    "ok": False,
+                    "outcome": "unknown",
+                    "error": "move_path timeout",
+                    "retryable": False,
+                    "kind": "move_path",
+                }
             x, y = points_to_pixels(pt[0], pt[1], self.cfg.scale_factor)
             last = await self._run({"kind": KIND_HOVER, "at": [x, y]})
             if not last.get("ok"):

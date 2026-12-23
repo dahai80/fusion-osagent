@@ -138,6 +138,9 @@ class DesktopAgent:
         self.policy = ActionPolicy(self.cfg)
         self.som = SomAnnotator(self.cfg)
         self.asserter = FrameAsserter(self.cfg, self.mlx, masker=self.masker)
+        from os_agent.verification import PostconditionEvaluator
+
+        self.verifier = PostconditionEvaluator(self.asserter)
         self.healer = Healer(self.cfg, self.perception)
         self.reasoner = Reasoner(self.cfg, self.mlx, self.som, masker=self.masker, metrics=self.metrics)
         # R6: share the reasoner's vlm_cache with perception so visual locate
@@ -600,12 +603,50 @@ class DesktopAgent:
             return ActResult(status=ActStatus.STALE_TARGET, error_code=code, next_observation=fresh)
         res = await self._dispatch_request(request, actual_target)
         ms = int((time.monotonic() - t0) * 1000)
-        status = ActStatus.SUCCEEDED if res.get("ok") else ActStatus.FAILED
-        error_code = None if res.get("ok") else "ERR_EXECUTOR_ACTION"
+        outcome_unknown = res.get("outcome") == "unknown"
+        status = (
+            ActStatus.UNKNOWN_OUTCOME if outcome_unknown else ActStatus.SUCCEEDED if res.get("ok") else ActStatus.FAILED
+        )
+        error_code = "ERR_UNKNOWN_OUTCOME" if outcome_unknown else None if res.get("ok") else "ERR_EXECUTOR_ACTION"
+        retryable = bool(res.get("retryable", not res.get("ok") and not outcome_unknown))
+        postcondition_results: tuple[dict, ...] = ()
+        after = fresh
+        if status is ActStatus.SUCCEEDED and request.side_effect_class is not SideEffect.READ:
+            from os_agent.verification import VerificationStatus, verify_all
+
+            try:
+                if request.postconditions:
+                    postcondition_results, after = await verify_all(
+                        self.verifier,
+                        request.postconditions,
+                        self.observe,
+                        before=fresh,
+                        deadline=request.deadline,
+                    )
+                else:
+                    after = await self.observe()
+            except Exception as exc:
+                after = None
+                log.error(
+                    "execute post-action observation failed action=%s error=%s", request.action_id, type(exc).__name__
+                )
+                status = ActStatus.UNKNOWN_OUTCOME
+                error_code = "ERR_POSTCONDITION_UNAVAILABLE"
+                retryable = False
+                res = {**res, "ok": False, "outcome": "unknown", "error": "post-action observation unavailable"}
+            else:
+                failed = [item for item in postcondition_results if item["status"] != VerificationStatus.PASSED.value]
+                if failed:
+                    status = ActStatus.FAILED
+                    error_code = "ERR_POSTCONDITION_FAILED"
+                    retryable = False
+                    res = {**res, "ok": False, "error": "requested postcondition did not pass"}
         self.metrics.inc(f"action.{request.verb}.total")
-        self.metrics.inc(f"action.{request.verb}.ok" if res.get("ok") else f"action.{request.verb}.fail")
+        self.metrics.inc(
+            f"action.{request.verb}.ok" if status is ActStatus.SUCCEEDED else f"action.{request.verb}.fail"
+        )
         self.metrics.observe(f"action.{request.verb}.latency_ms", ms)
-        if res.get("ok") and request.side_effect_class is SideEffect.EXTERNAL_COMMIT:
+        if status is ActStatus.SUCCEEDED and request.side_effect_class is SideEffect.EXTERNAL_COMMIT:
             self.metrics.inc("policy.commit")
         observed_effect = {key: value for key, value in res.items() if key != "text"}
         observed_effect.update(
@@ -621,14 +662,22 @@ class DesktopAgent:
             "action",
             action_kind=request.verb,
             action_id=request.action_id,
-            ok=bool(res.get("ok")),
+            ok=status is ActStatus.SUCCEEDED,
             latency_ms=ms,
             error_code=error_code,
+            status=status.value,
             side_effect=request.side_effect_class.value,
             approval_supplied=approval is not None,
             postcondition_count=len(request.postconditions),
         )
-        return ActResult(status=status, error_code=error_code, observed_effect=observed_effect, next_observation=fresh)
+        return ActResult(
+            status=status,
+            retryable=retryable,
+            error_code=error_code,
+            observed_effect=observed_effect,
+            postcondition_results=postcondition_results,
+            next_observation=after,
+        )
 
     async def _dispatch_request(self, request: ActRequest, target: Target) -> dict:
         locator = target.locator_fallbacks[0]

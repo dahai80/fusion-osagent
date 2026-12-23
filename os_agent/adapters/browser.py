@@ -91,33 +91,40 @@ class BrowserAdapter:
         msg = {"jsonrpc": "2.0", "id": next(self._ids), "method": method}
         if params:
             msg["params"] = params
+        action = (params or {}).get("action")
+        possible_write = not (isinstance(action, dict) and action.get("kind") in {"screenshot", "inspect_tree"})
         last_err: str = ""
-        # A1: hold the lock across the whole retry loop so two concurrent
-        # _rpc_sync calls never interleave send/recv on the shared socket.
+        attempts = 1 if possible_write else RPC_RETRIES + 1
         with self._rpc_lock:
-            for _attempt in range(RPC_RETRIES + 1):
+            for attempt in range(attempts):
                 try:
                     sock = self._connect()
                     raw = _send_recv(sock, json.dumps(msg).encode())
                     if not raw:
                         last_err = "empty reply"
                         self._reset_sock()
-                        if _attempt < RPC_RETRIES:
-                            time.sleep(0.2 * (_attempt + 1))
+                        if attempt + 1 < attempts:
+                            time.sleep(0.2 * (attempt + 1))
                         continue
                     resp = json.loads(raw)
                     if "error" in resp:
                         last_err = str(resp["error"])
-                        if _attempt < RPC_RETRIES:
-                            time.sleep(0.2 * (_attempt + 1))
+                        if possible_write:
+                            log.error("browser rpc %s write failed: %s", method, last_err)
+                            return {"ok": False, "error": last_err, "retryable": False}
+                        if attempt + 1 < attempts:
+                            time.sleep(0.2 * (attempt + 1))
                         continue
                     log.info("browser rpc %s ok", method)
                     return resp.get("result", {})
                 except (OSError, json.JSONDecodeError) as e:
                     last_err = str(e)
                     self._reset_sock()
-                    if _attempt < RPC_RETRIES:
-                        time.sleep(0.2 * (_attempt + 1))
+                    if attempt + 1 < attempts:
+                        time.sleep(0.2 * (attempt + 1))
+        if possible_write:
+            log.error("browser rpc %s write outcome unknown: %s", method, last_err)
+            return {"ok": False, "outcome": "unknown", "error": last_err, "retryable": False}
         log.error("browser rpc %s failed after %d retries: %s", method, RPC_RETRIES, last_err)
         return None
 

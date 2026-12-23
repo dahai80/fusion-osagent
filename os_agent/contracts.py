@@ -224,7 +224,7 @@ class Postcondition:
     timeout_s: float = 5.0
 
     def __post_init__(self) -> None:
-        allowed = {"url_equals", "document_equals", "ax_equals", "visual_contains", "pixel_changed"}
+        allowed = {"url_equals", "document_equals", "ax_equals", "ax_exists", "visual_contains", "pixel_changed"}
         if self.kind not in allowed:
             raise ContractError(f"unsupported postcondition kind: {self.kind}")
         if not math.isfinite(self.timeout_s) or self.timeout_s <= 0:

@@ -163,7 +163,9 @@ asyncio.run(main())
 
 `click_by()` 会生成绑定快照的 `Target`，并在执行前重新观测。快照过期、driver/窗口代次变化、坐标空间变化、AX 语义或几何漂移、L3 视觉像素变化都会返回 `STALE_TARGET`，且不会派发点击。已有目标可调用 `await agent.click_target(target)` 获取带类型的 `ActResult`。
 
-直接点击、语义点击、类人轨迹、文本、按键、滚动、拖拽和应用聚焦统一经过 `DesktopAgent.execute()`。`READ` 和显式声明的 `REVERSIBLE` 无需审批，但仍检查目标新鲜度。`UNKNOWN` 永远拒绝；旧式无绑定目标文本输入默认是 `UNKNOWN`，不再隐式信任。`EXTERNAL_COMMIT` 还需要显式 verb allowlist、L1/L2 目标，以及绑定动作 ID、稳定目标身份、参数和过期时间的短期 HMAC `ApprovalToken`。L3 外部提交返回 `HANDOFF_REQUIRED`。配置 `OSA_APPROVAL_SECRET` 和 `OSA_EXTERNAL_COMMIT_ALLOWLIST`；缺配置时拒绝外部提交。策略指标包含 `policy.denied`、`policy.handoff`、`policy.needs_approval`、`policy.commit`，不记录密钥、签名或敏感参数。结构化后置条件和 replay 共用事务账本仍属于后续独立 runtime 纵切片，本阶段不宣称完成。
+直接点击、语义点击、类人轨迹、文本、按键、滚动、拖拽和应用聚焦统一经过 `DesktopAgent.execute()`。`READ` 和显式声明的 `REVERSIBLE` 无需审批，但仍检查目标新鲜度。`UNKNOWN` 永远拒绝；旧式无绑定目标文本输入默认是 `UNKNOWN`，不再隐式信任。`EXTERNAL_COMMIT` 还需要显式 verb allowlist、L1/L2 目标，以及绑定动作 ID、稳定目标身份、参数和过期时间的短期 HMAC `ApprovalToken`。L3 外部提交返回 `HANDOFF_REQUIRED`。配置 `OSA_APPROVAL_SECRET` 和 `OSA_EXTERNAL_COMMIT_ALLOWLIST`；缺配置时拒绝外部提交。策略指标包含 `policy.denied`、`policy.handoff`、`policy.needs_approval`、`policy.commit`，不记录密钥、签名或敏感参数。
+
+`ActRequest.postconditions` 支持 `ax_equals`、`ax_exists`、`url_equals`、`document_equals`、`visual_contains` 和显式 `pixel_changed` 回退。所有条件共享同一份写后观测；失败条件只在请求 deadline 内有界等待，像素变化不得覆盖业务条件失败。证据格式错误或不可用均 fail closed。适配器超时、可能写操作后的响应丢失，以及写后捕获失败都返回不可盲重试的 `UNKNOWN_OUTCOME`；明确失败可以标记 retryable。旧 `ActionResult.ok` 仅在 `SUCCEEDED` 时为真。Replay 仍走旧的直接写入路径，尚未接入共享事务账本。
 
 ## 测试
 

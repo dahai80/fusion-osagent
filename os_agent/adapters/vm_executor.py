@@ -72,10 +72,10 @@ class VmExecutorAdapter:
             return {"ok": ok, "error": None if ok else "vm helper reported failure", "kind": "vm"}
         except TimeoutError:
             log.error("vm action timed out after %.1fs", timeout_s)
-            return {"ok": False, "error": "vm action timeout", "kind": "vm"}
+            return {"ok": False, "outcome": "unknown", "error": "vm action timeout", "retryable": False, "kind": "vm"}
         except Exception as e:
             log.error("vm action raised: %s", e)
-            return {"ok": False, "error": str(e), "kind": "vm"}
+            return {"ok": False, "outcome": "unknown", "error": str(e), "retryable": False, "kind": "vm"}
 
     async def screenshot(self) -> Screenshot:
         def _do() -> tuple[dict, bytes]:
