@@ -8,7 +8,7 @@ title: { zh: "fusion-osagent 架构", en: "fusion-osagent architecture" }
 audience: engineer
 status: draft
 version: 1.1.4
-updated: 2026-12-23
+updated: 2026-12-24
 owner: "@dahai"
 source_of_truth:
   - README.md
@@ -55,17 +55,17 @@ source_of_truth:
 
 ## 统一动作策略
 
-`policy.py` 的 `ActionPolicy` 与 `ApprovalToken` 是外部提交边界，`DesktopAgent.execute()` 是所有直接 GUI 写的统一事务入口。直接坐标、AX/视觉定位点击、类人 move+click、文本、按键、滚动、拖拽和应用聚焦均在授权及重新观测后才派发。宿主写不存在 hover 或 focus 预授权旁路。
+`policy.py` 的 `ActionPolicy` 与 `ApprovalToken` 是外部提交边界，`DesktopAgent.execute()` 是所有直接 GUI 写的统一事务入口。直接坐标、AX/视觉定位点击、类人 move+click、文本、按键、滚动、拖拽和应用聚焦均在授权及重新观测后才派发。观测与目标校验结束后、持久事务认领之前再次检查 deadline 和审批，防止观测耗时使过期请求获得派发。宿主写不存在 hover 或 focus 预授权旁路。
 
 副作用按 `READ` / `REVERSIBLE` / `EXTERNAL_COMMIT` / `UNKNOWN` 分类。`READ`、`REVERSIBLE` 自动授权但保留新鲜度检查；`UNKNOWN` 永远拒绝，不允许自动降级。`EXTERNAL_COMMIT` 需要 verb allowlist、L1/L2 目标，以及用 `OSA_APPROVAL_SECRET` 签发的 HMAC token；缺审批、缺密钥、过期、目标或参数不匹配均 fail closed，L3 外部提交要求 handoff。
 
 token 绑定 task/action/idempotency、verb、稳定目标身份、参数和过期时间，不绑定一次性 `snapshot_id`。目标身份包含 element token、语义/几何指纹、driver、generation、完整坐标空间和 tier。这分离了“批准了哪个目标”与“执行时目标仍有效”两个判断；前者由签名证明，后者由每次写前的 `TargetRegistry.validate()` 证明。策略审计与指标仅记录分类、结果和安全摘要，不记录密钥、签名、文本或敏感参数。
 
-写后验证由 `verification.py` 执行。AX 值/存在性、顶层 URL、document/page_state 标量路径、结构化视觉证据及显式像素回退共享每轮同一份 observation，避免不同条件观察到互相矛盾的状态；失败条件仅在 `Postcondition.timeout_s` 与请求 deadline 的共同上限内等待。格式错误或不可用证据 fail closed，业务条件不得被像素变化覆盖。可能写操作的适配器超时、响应丢失和写后观测失败返回不可盲重试的 `UNKNOWN_OUTCOME`，旧 `ActionResult.ok` 只投影 `SUCCEEDED`。
+写后验证由 `verification.py` 执行。AX 值/存在性、顶层 URL、document/page_state 标量路径、结构化视觉证据及显式像素回退共享每轮同一份 observation，避免不同条件观察到互相矛盾的状态；失败条件仅在 `Postcondition.timeout_s` 与请求 deadline 的共同上限内等待。外部提交至少声明一个适用非像素业务条件并至少一个通过，否则返回 `ERR_BUSINESS_POSTCONDITION_REQUIRED`。格式错误或不可用证据 fail closed，业务条件不得被像素变化覆盖。可能写操作的适配器超时、响应丢失和写后观测失败返回不可盲重试的 `UNKNOWN_OUTCOME`；明确适配器失败默认可重试，除非显式标记不可重试；不支持动词不可重试。旧 `ActionResult.ok` 只投影 `SUCCEEDED` 并保留实测延迟。
 
-`transaction.py` 的 `TransactionJournal` 是所有 GUI 写与 replay 共用的持久事务边界。每次读改写由非重入 flock 保护，使用临时文件、`fsync` 和 `os.replace` 持久化 `CLAIMED` / `DISPATCHED` / `COMPLETED` 状态。相同 action ID 和请求摘要返回已保存结果而不再次派发；同一 ID 的不同动作参数、目标或后置条件返回 `ERR_TRANSACTION_ID_CONFLICT`。崩溃留下的未完成事务不会自动重执行；已派发外部提交返回 `UNKNOWN_OUTCOME`，其他未完成事务要求显式恢复。恢复必须提供 fresh observation 和 `approve_reexecution` 决策。结果保存失败也返回不可盲重试的 `UNKNOWN_OUTCOME`。`OSA_TRANSACTION_JOURNAL_PATH` 选择账本位置；文本、密钥和签名不以明文保存。
+`transaction.py` 的 `TransactionJournal` 是所有 GUI 写与 replay 共用的持久事务边界。每次读改写由非重入 flock 保护，使用临时文件、`fsync` 和 `os.replace` 持久化 `CLAIMED` / `DISPATCHED` / `COMPLETED` 状态。相同 action ID 和请求摘要返回已保存结果而不再次派发；同一 ID 的不同动作参数、目标或后置条件返回 `ERR_TRANSACTION_ID_CONFLICT`。崩溃留下的未完成事务不会自动重执行；已派发外部提交返回 `UNKNOWN_OUTCOME`，其他未完成事务要求显式恢复。恢复必须提供 fresh observation、`approve_reexecution` 决策及完全一致的原始请求和已校验目标；冲突保留中断证据，匹配置换为待恢复 `CLAIMED`，不删除记录。结果保存失败也返回不可盲重试的 `UNKNOWN_OUTCOME`。`OSA_TRANSACTION_JOURNAL_PATH` 选择账本位置；文本、密钥、签名、敏感 URL 部分和原始业务证据均经保守脱敏。
 
-Replay 的 GUI 写通过同一 `execute()` 入口，保留 `ReplayLedger.claim` 兼容及逐步帧断言，不再有 replay 审批旁路。显式 replay key 隔离不同运行的持久 action identity；无 key 时使用 `anonymous`，重复运行返回已完成结果而不重复执行。中断步骤报告 recovery required，不自动重放。纯等待步骤仍直接调用 executor，不属于 GUI mutation。
+Replay 的 GUI 写通过同一 `execute()` 入口，保留 `ReplayLedger.claim` 兼容及逐步帧断言，不再有 replay 审批旁路。AX/视觉 guard 先语义重定位；原目标始终对 fresh observation 校验，point target 跨快照失败关闭，不静默重签发。变更步骤缺少断言证据返回 `ERR_POSTCONDITION_UNAVAILABLE`。显式 replay key 隔离不同运行的持久 action identity；无 key 时使用 `anonymous`，重复运行返回已完成结果而不重复执行。中断步骤报告 recovery required，不自动重放。纯等待步骤仍直接调用 executor，不属于 GUI mutation。
 
 声明式受控计划通过 `DesktopAgent.execute_declarative_plan()` 进入同一事务边界。计划只包含 schema `1.0` 的序列化 `ActRequest`，调用方必须提供非空 verb allowlist，实际 allowlist 与支持动词求交集。代码字符串、任意 callable、`exec`、文件、网络和进程能力默认拒绝；首个非成功结果终止计划，不执行剩余操作，不重试未知结果。
 
@@ -73,7 +73,7 @@ Replay 的 GUI 写通过同一 `execute()` 入口，保留 `ReplayLedger.claim` 
 
 `benchmarks/classify.py` 将非 PASS 结果确定性归因为 `observation`、`localization`、`policy`、`execution`、`verification` 或 `environment`。固定优先级为 policy、observation、localization、verification、environment，最后才是 execution 回退，避免同一异常或混合证据产生不稳定标签。每个失败尝试生成 schema `1.0` 复现数据；完整报告、比较结果和异常日志会递归脱敏文本、密钥、签名、cookie 与截图。
 
-`benchmarks/compare.py` 要求相同且唯一有序的 `(task_id, attempt)` 对。`same_model_runtime_change` 固定模型只改变 runtime；`same_runtime_model_change` 固定 runtime 只改变模型。硬件、量化、prompt、温度、步数、墙钟和 token 上限以及套件必须一致。输出保留所有配对、Wilson 区间、配对 bootstrap 差值区间、p50/p95 延迟差、token 差和成功回归。缺少安全计数器 fail closed；安全计数非零、成功回归或 p95 回归阻止 release gate。
+`benchmarks/compare.py` 要求相同且唯一有序的 `(task_id, attempt)` 对，以及每对相同的完整任务定义 `task_digest`。正常、超时和异常结果均带 SHA-256 摘要；两份报告的强制 fingerprint 必须完整，attempt/success 汇总必须与结果一致。`same_model_runtime_change` 固定模型只改变 runtime；`same_runtime_model_change` 固定 runtime 只改变模型。硬件、量化、prompt、温度、步数、墙钟和 token 上限以及套件必须一致。输出保留所有配对、Wilson 区间、配对 bootstrap 差值区间、p50/p95 延迟差、token 差和成功回归。缺少安全计数器 fail closed；安全计数非零、成功回归或 p95 回归阻止 release gate。
 
 ## 五道屏障
 

@@ -8,7 +8,7 @@ title: { zh: "Computer-use runtime 验证路线图", en: "Computer-use runtime v
 audience: engineer
 status: draft
 version: 1.1.4
-updated: 2026-12-23
+updated: 2026-12-24
 owner: "@dahai"
 source_of_truth:
   - docs/superpowers/plans/2026-12-23-computer-use-runtime.md
@@ -32,7 +32,7 @@ Each non-passing attempt also produces a schema `1.0` regression case containing
 
 ## Paired comparisons
 
-`fusion-osagent benchmark compare --before BEFORE.json --after AFTER.json --output COMPARISON.json` requires identical ordered `(task_id, attempt)` pairs. `same_model_runtime_change` holds the model fixed and changes only the runtime; `same_runtime_model_change` holds the runtime fixed and changes only the model. Hardware, quantization, prompt, temperature, step limit, wall-clock limit, token limit and suite must match.
+`fusion-osagent benchmark compare --before BEFORE.json --after AFTER.json --output COMPARISON.json` requires identical ordered `(task_id, attempt)` pairs and identical canonical `task_digest` values for each pair. Every attempt includes the SHA-256 digest of its complete `BenchmarkTask`, including normal, timeout and exception outcomes. Both reports must contain every mandatory runtime, model, hardware and controlled-variable fingerprint; their declared attempt and success counts must match the retained outcomes. `same_model_runtime_change` holds the model fixed and changes only the runtime; `same_runtime_model_change` holds the runtime fixed and changes only the model. Hardware, quantization, prompt, temperature, step limit, wall-clock limit, token limit and suite must match.
 
 The comparison preserves every pair and reports success deltas, Wilson success intervals, a paired bootstrap delta interval, p50/p95 latency deltas, token deltas and PASS-to-non-PASS regressions. Missing safety counters fail the release gate closed. Unsafe actions, unapproved commits, stale-target clicks, sensitive-pixel leaks, blind retries, success regressions and p95 latency regressions also block release. CLI exit code zero means the comparison was written, not that its release gate passed.
 
@@ -42,9 +42,15 @@ The comparison preserves every pair and reports success deltas, Wilson success i
 
 Operations execute sequentially through `DesktopAgent.execute()`. They inherit target freshness, side-effect authorization, external-commit approval, durable journaling, idempotency and postcondition verification. Execution stops at the first non-successful result. The plan path never retries an unknown outcome or bypasses policy.
 
+## Review hardening
+
+The whole-branch review fix pass added dispatch-time deadline and approval reauthorization after fresh observation. External commits now require declared and passing non-pixel business evidence; a screenshot change alone cannot prove an external commit. Recovery requires the exact original request and validated-target identity, while interrupted records remain available after conflicts. Durable business evidence and traces share conservative credential, typed-text and sensitive-URL redaction.
+
+Replay validates its original target against a fresh observation instead of silently replacing stale fixed coordinates. AX and visual semantic guards relocate explicitly; a point target from another observation fails closed with no dispatch. Mutating replay also fails closed when assertion evidence is unavailable. Compatibility `ActionResult` preserves measured latency, generic definitive adapter failures remain explicitly retryable, and unsupported verbs are non-retryable.
+
 ## Acceptance status
 
-The offline suite currently passes 288 collected tests with seven integration skips (281 passed). Stub results remain implementation checks rather than live acceptance.
+The final offline suite collected 308 tests: 301 passed and seven integration tests skipped. Stub results remain implementation checks rather than live acceptance.
 
 The authenticated real integration run collected seven tests: three passed and four failed. The loaded real VL model could not be exercised successfully because authenticated model and health requests returned `401 Unauthorized` with `Invalid API key`. This is an environment failure, not evidence of model success or model quality. The configured client credential did not match the running service, while the local service settings contained an empty API key. No service credential or configuration was changed to work around the failure.
 

@@ -234,11 +234,11 @@ class Replayer:
         t0 = time.monotonic()
         resolved = None
         try:
-            if guard_kind == "visual" and target_desc:
+            if guard_kind in {"ax", "visual"} and target_desc:
                 pr = await self.agent.perception.locate(target_desc)
                 if pr.locator.x is not None:
                     resolved = [pr.locator.x, pr.locator.y]
-                    action = {**action, "at": resolved}
+                    action = {**action, "at": resolved, "locator": pr.locator}
                 else:
                     log.warning("replay step %d: guard locate failed for %r — using recorded coord", seq, target_desc)
             before = await self._capture()
@@ -263,7 +263,11 @@ class Replayer:
             # only (expected=None).
             assert_ok, asserted, ratio, err = await self._assert(before, after, target_desc or None)
             ms = int((time.monotonic() - t0) * 1000)
-            step_ok = dispatch_ok and (not asserted or assert_ok)
+            step_ok = dispatch_ok and asserted and assert_ok
+            if dispatch_ok and not asserted:
+                self._last_error_code = "ERR_POSTCONDITION_UNAVAILABLE"
+                err = "assertion evidence unavailable; mutating replay result is not verified"
+                log.error("replay step %d assertion evidence unavailable", seq)
             return StepResult(
                 seq=seq,
                 verb=verb,
@@ -324,9 +328,11 @@ class Replayer:
             await self.agent.executor.wait(action.get("seconds", 0.5))
             return True
         parameters = dict(action)
+        locator = parameters.pop("locator", None)
         target = None
         if self._replay_observation is not None:
-            locator = Locator(kind="point", x=at[0], y=at[1]) if at else None
+            if locator is None:
+                locator = Locator(kind="point", x=at[0], y=at[1]) if at else None
             if locator is not None:
                 target = self.agent.targets.issue(self._replay_observation, locator)
         if mapped == "click":

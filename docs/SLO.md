@@ -8,7 +8,7 @@ title: { zh: "fusion-osagent SLO 定义", en: "fusion-osagent SLO definitions" }
 audience: engineer
 status: draft
 version: 1.1.4
-updated: 2026-12-23
+updated: 2026-12-24
 owner: "@dahai"
 source_of_truth:
   - docs/SLO.md
@@ -126,8 +126,10 @@ Scrape `fusion-osagent serve-metrics --port 11571`. Alert on:
 ## 7. Controlled comparison gates
 
 Benchmark release decisions are separate from production SLO targets. Paired
-reports must retain every `(task_id, attempt)` result and hold the suite,
-hardware, quantization, prompt, generation and resource limits fixed. Use
+reports must retain every `(task_id, attempt)` result, an identical canonical
+`task_digest` per pair, internally consistent attempt/success counts and all
+mandatory fingerprints. They hold the suite, hardware, quantization, prompt,
+generation and resource limits fixed. Use
 `same_model_runtime_change` for a runtime change with one model, or
 `same_runtime_model_change` for a model change with one runtime.
 

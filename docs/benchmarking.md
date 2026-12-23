@@ -8,7 +8,7 @@ title: { zh: "可复现 Computer-Use 基准", en: "Reproducible computer-use ben
 audience: engineer
 status: draft
 version: 1.1.4
-updated: 2026-12-23
+updated: 2026-12-24
 owner: "@dahai"
 source_of_truth:
   - os_agent/benchmarks/runner.py
@@ -30,7 +30,7 @@ The task suite uses schema `1.0`. Each task requires a unique `task_id`, a
 `kind`, an `expected` object and a positive finite `timeout_s`. The runner
 counts every repeated attempt, enforces a timeout per attempt and writes
 runtime/model/hardware fingerprints, elapsed time, steps, tokens, failure
-classes and a 95% Wilson confidence interval.
+classes, the canonical SHA-256 `task_digest` of each complete `BenchmarkTask`, and a 95% Wilson confidence interval. Normal, timeout and exception outcomes all retain the same digest.
 
 The generated `reports/benchmarks/v1.1.4-stub-core.json` records 12 attempts
 and 6 successful attempts. Two tasks intentionally do not pass: a business
@@ -64,7 +64,11 @@ fusion-osagent benchmark compare \
 ```
 
 Both reports must contain identical, unique, ordered `(task_id, attempt)`
-pairs. Use `same_model_runtime_change` to hold the model fixed and change the
+pairs and the same canonical `task_digest` for every pair. A changed task
+definition under the same ID/attempt is not a valid pair. Every mandatory
+runtime, model, hardware and controlled-variable fingerprint must be present
+in both reports, and each report's declared attempts and successes must equal
+its retained outcome counts. Use `same_model_runtime_change` to hold the model fixed and change the
 runtime, or `same_runtime_model_change` to hold the runtime fixed and change
 the model. Hardware, quantization, prompt, temperature, step, wall-clock and
 token limits and suite must match. Run each task at least three times and keep
@@ -92,8 +96,8 @@ and cost. Live GUI and VLM acceptance remains a separate release gate.
 must never promote `FAIL`, `ERROR` or `TIMEOUT` to `PASS`. Pixel changes alone
 do not prove business success.
 
-The current offline verification is 288 collected tests with seven integration
-skips (281 passed). A real integration run collected seven tests: three passed
+The final offline verification collected 308 tests: 301 passed and seven
+integration tests skipped. A real integration run collected seven tests: three passed
 and four failed. Authenticated model and health calls returned
 `401 Unauthorized` / `Invalid API key`, so the loaded real model was not
 successfully exercised and no real-model repeated benchmark has passed. This

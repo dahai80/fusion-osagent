@@ -68,6 +68,29 @@ def test_regression_case_contains_only_sanitized_deterministic_reproduction():
     assert "private" not in json.dumps(case)
 
 
+@pytest.mark.parametrize(
+    ("trace", "secret"),
+    [
+        ({"access_token": "oauth-secret"}, "oauth-secret"),
+        ({"client-secret": "client-secret-value"}, "client-secret-value"),
+        ({"Set-Cookie": "session=cookie-secret"}, "cookie-secret"),
+        ({"url": "https://user:userinfo-secret@example.test/path"}, "userinfo-secret"),
+        ({"url": "https://example.test/callback#access_token=fragment-secret"}, "fragment-secret"),
+        ({"nested": [{"refreshToken": "refresh-secret"}]}, "refresh-secret"),
+    ],
+)
+def test_sanitize_trace_conservatively_removes_credentials_and_oauth_urls(trace, secret):
+    cleaned = sanitize_trace(trace)
+    assert secret not in json.dumps(cleaned)
+
+
+def test_sanitize_trace_keeps_non_sensitive_url_origin_path_and_query():
+    cleaned = sanitize_trace("https://example.test/path?foo=visible&code=hidden")
+    assert "https://example.test/path" in cleaned
+    assert "foo=visible" in cleaned
+    assert "code=hidden" not in cleaned
+
+
 def fingerprint(model="qwen-test", runtime="runtime-v1"):
     return BenchmarkFingerprint(
         runtime=runtime,
@@ -93,6 +116,8 @@ def report(outcomes, *, model="qwen-test", runtime="runtime-v1", safety=None):
         outcomes=outcomes,
         fingerprint=fingerprint(model=model, runtime=runtime),
     )
+    for item in result.outcomes:
+        item.task_digest = "a" * 64
     payload = result.to_dict()
     payload["safety"] = (
         safety
@@ -146,6 +171,39 @@ def test_compare_reports_supports_same_runtime_model_change():
     assert comparison["before_fingerprint"]["model"] == "model-a"
     assert comparison["after_fingerprint"]["model"] == "model-b"
     assert comparison["release_gate"]["allowed"] is True
+
+
+def test_compare_reports_rejects_missing_mandatory_fingerprints_in_both_reports():
+    before = report([outcome("one", 1, TaskStatus.FAIL)])
+    after = report([outcome("one", 1, TaskStatus.PASS)], runtime="runtime-v2")
+    del before["fingerprint"]["temperature"]
+    del after["fingerprint"]["temperature"]
+    with pytest.raises(ValueError, match="temperature"):
+        compare_reports(before, after)
+
+
+def test_compare_reports_rejects_summary_counts_that_disagree_with_outcomes():
+    before = report([outcome("one", 1, TaskStatus.FAIL)])
+    after = report([outcome("one", 1, TaskStatus.PASS)], runtime="runtime-v2")
+    after["successes"] = 0
+    with pytest.raises(ValueError, match="successes"):
+        compare_reports(before, after)
+
+
+def test_compare_reports_rejects_missing_or_changed_task_definition_digest():
+    before = report([outcome("one", 1, TaskStatus.FAIL)])
+    after = report([outcome("one", 1, TaskStatus.PASS)], runtime="runtime-v2")
+    del before["outcomes"][0]["task_digest"]
+    with pytest.raises(ValueError, match="task_digest"):
+        compare_reports(before, after)
+    before["outcomes"][0]["task_digest"] = "a" * 64
+    digest = "a" * 64
+    before["outcomes"][0]["task_digest"] = digest
+    after["outcomes"][0]["task_digest"] = digest
+    assert compare_reports(before, after)["pair_count"] == 1
+    after["outcomes"][0]["task_digest"] = "b" * 64
+    with pytest.raises(ValueError, match="task definition"):
+        compare_reports(before, after)
 
 
 def test_compare_reports_rejects_runtime_change_during_model_comparison():

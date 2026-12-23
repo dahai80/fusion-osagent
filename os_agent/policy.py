@@ -123,6 +123,9 @@ class ActionPolicy:
         now: float | None = None,
     ) -> ActResult | None:
         side_effect = request.side_effect_class
+        current = time.time() if now is None else now
+        if current >= request.deadline:
+            return self._reject(ActStatus.DENIED, "ERR_REQUEST_DEADLINE_EXCEEDED", request)
         if side_effect in (SideEffect.READ, SideEffect.REVERSIBLE):
             log.info("policy allowed action=%s side_effect=%s", request.action_id, side_effect.value)
             return None
@@ -138,7 +141,6 @@ class ActionPolicy:
             return self._reject(ActStatus.NEEDS_APPROVAL, "ERR_APPROVAL_REQUIRED", request)
         if not self.cfg.approval_secret:
             return self._reject(ActStatus.DENIED, "ERR_APPROVAL_UNAVAILABLE", request)
-        current = time.time() if now is None else now
         if not isinstance(approval, ApprovalToken) or approval.schema_version != "1.0":
             return self._reject(ActStatus.DENIED, "ERR_APPROVAL_INVALID", request)
         if not math.isfinite(approval.expires_at) or current >= approval.expires_at:

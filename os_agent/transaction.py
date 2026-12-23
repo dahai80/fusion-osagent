@@ -14,6 +14,7 @@ from fusion_core import get_logger
 from os_agent.contracts import ActRequest, ActResult, ActStatus, ContractError, Observation, SideEffect
 from os_agent.coordination import _FileLock
 from os_agent.policy import parameter_digest, target_digest
+from os_agent.redaction import sanitize_trace
 
 log = get_logger("os_agent.transaction")
 
@@ -115,9 +116,13 @@ class TransactionJournal:
             "status": result.status.value,
             "retryable": result.retryable,
             "error_code": result.error_code,
-            "observed_effect": result.observed_effect,
-            "postcondition_results": list(result.postcondition_results),
-            "evidence_ref": result.evidence_ref,
+            "observed_effect": sanitize_trace(result.observed_effect),
+            "postcondition_results": [
+                {key: sanitize_trace(value) for key, value in item.items() if key != "evidence"}
+                | ({"evidence": "redacted"} if "evidence" in item else {})
+                for item in result.postcondition_results
+            ],
+            "evidence_ref": sanitize_trace(result.evidence_ref),
         }
 
     @staticmethod
@@ -135,23 +140,7 @@ class TransactionJournal:
         )
 
     def begin(self, request: ActRequest, *, validated_target=None) -> ActResult | None:
-        digest_request = request
-        if validated_target is not None and validated_target is not request.target:
-            digest_request = ActRequest(
-                task_id=request.task_id,
-                action_id=request.action_id,
-                idempotency_key=request.idempotency_key,
-                verb=request.verb,
-                deadline=request.deadline,
-                target=validated_target,
-                text=request.text,
-                parameters=request.parameters,
-                side_effect_class=request.side_effect_class,
-                approval_token=request.approval_token,
-                preconditions=request.preconditions,
-                postconditions=request.postconditions,
-            )
-        digest = self.request_digest(digest_request)
+        digest = self.request_digest(self._digest_request(request, validated_target))
         with self._locked():
             records = self._read()
             existing = records.get(request.action_id)
@@ -222,15 +211,45 @@ class TransactionJournal:
         with self._locked():
             return self._read().get(action_id)
 
-    def recover(self, request: ActRequest, decision: str, observation: Observation) -> ActResult | None:
+    @staticmethod
+    def _digest_request(request: ActRequest, validated_target=None) -> ActRequest:
+        if validated_target is None or validated_target is request.target:
+            return request
+        return ActRequest(
+            task_id=request.task_id,
+            action_id=request.action_id,
+            idempotency_key=request.idempotency_key,
+            verb=request.verb,
+            deadline=request.deadline,
+            target=validated_target,
+            text=request.text,
+            parameters=request.parameters,
+            side_effect_class=request.side_effect_class,
+            approval_token=request.approval_token,
+            preconditions=request.preconditions,
+            postconditions=request.postconditions,
+        )
+
+    def recover(
+        self, request: ActRequest, decision: str, observation: Observation, *, validated_target=None
+    ) -> ActResult | None:
         observation.assert_current()
         if decision != "approve_reexecution":
             raise ContractError("ERR_TRANSACTION_RECOVERY_REQUIRED: explicit recovery decision required")
+        digest_request = self._digest_request(request, validated_target)
+        digest = self.request_digest(digest_request)
         with self._locked():
             records = self._read()
-            record = records.pop(request.action_id, None)
+            record = records.get(request.action_id)
             if record is None:
                 return None
+            if record.request_digest != digest:
+                log.error("transaction recovery identity conflict action=%s", request.action_id)
+                raise ContractError("ERR_TRANSACTION_ID_CONFLICT: interrupted transaction evidence preserved")
+            now = time.time()
+            records[request.action_id] = TransactionRecord(
+                **{**record.__dict__, "state": TransactionState.CLAIMED, "updated_at": now, "result": None}
+            )
             self._write(records)
         log.warning("transaction recovery approved action=%s", request.action_id)
-        return self.begin(request)
+        return None

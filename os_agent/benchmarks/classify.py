@@ -1,13 +1,14 @@
 from __future__ import annotations
 
-import re
 from enum import StrEnum
-from typing import Any
-from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from typing import TYPE_CHECKING, Any
 
 from fusion_core import get_logger
 
-from os_agent.benchmarks.runner import TaskOutcome
+from os_agent.redaction import sanitize_trace
+
+if TYPE_CHECKING:
+    from os_agent.benchmarks.runner import TaskOutcome
 
 log = get_logger("os_agent.benchmarks.classify")
 
@@ -64,33 +65,6 @@ _RULES = (
     ),
 )
 
-_SENSITIVE_KEYS = {
-    "text",
-    "typed_text",
-    "input_text",
-    "password",
-    "passwd",
-    "secret",
-    "api_key",
-    "apikey",
-    "token",
-    "authorization",
-    "signature",
-    "approval_token",
-    "credential",
-    "private_key",
-    "cookie",
-    "screenshot",
-    "png_b64",
-    "screenshot_ref",
-}
-_SENSITIVE_QUERY_KEYS = _SENSITIVE_KEYS | {"key", "code", "session", "access_token", "refresh_token"}
-_SECRET_PATTERN = re.compile(
-    r"(?i)\b(bearer\s+|sk-[a-z0-9_-]*|api[_-]?key[=:]\s*"
-    r"|typed_text[=:]\s*|input_text[=:]\s*|password[=:]\s*|passwd[=:]\s*"
-    r"|secret[=:]\s*|token[=:]\s*|authorization[=:]\s*|signature[=:]\s*|cookie[=:]\s*)[^\s,;]+"
-)
-
 
 def classify_failure(
     *,
@@ -103,40 +77,6 @@ def classify_failure(
         if any(marker in normalized for marker in markers):
             return category
     return FailureClass.EXECUTION
-
-
-def _redact_url(value: str) -> str:
-    try:
-        parts = urlsplit(value)
-        if not parts.scheme or not parts.netloc:
-            return value
-        query = urlencode(
-            [
-                (key, "[REDACTED]" if key.lower() in _SENSITIVE_QUERY_KEYS else item)
-                for key, item in parse_qsl(parts.query, keep_blank_values=True)
-            ]
-        )
-        return urlunsplit((parts.scheme, parts.netloc, parts.path, query, parts.fragment))
-    except ValueError:
-        log.warning("invalid URL redacted from benchmark trace")
-        return "[REDACTED_URL]"
-
-
-def sanitize_trace(value: Any, key: str = "") -> Any:
-    if key.lower() in _SENSITIVE_KEYS:
-        return "[REDACTED]"
-    if isinstance(value, dict):
-        return {str(name): sanitize_trace(item, str(name)) for name, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [sanitize_trace(item) for item in value]
-    if isinstance(value, StrEnum):
-        return value.value
-    if isinstance(value, str):
-        redacted = _SECRET_PATTERN.sub(lambda match: match.group(1) + "[REDACTED]", value)
-        return _redact_url(redacted)
-    if value is None or isinstance(value, (bool, int, float)):
-        return value
-    return "[REDACTED_UNSUPPORTED_VALUE]"
 
 
 def regression_case(task: dict[str, Any], outcome: TaskOutcome) -> dict[str, Any]:

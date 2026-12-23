@@ -9,7 +9,7 @@ import pytest
 from os_agent.adapters.base import Screenshot
 from os_agent.api import DesktopAgent
 from os_agent.config import OsaConfig
-from os_agent.contracts import ActRequest, ActStatus, Observation, SideEffect, Target, Tier
+from os_agent.contracts import ActRequest, ActStatus, Observation, Postcondition, SideEffect, Target, Tier
 from os_agent.policy import ActionPolicy, ApprovalToken
 
 SECRET = "unit-test-approval-secret"
@@ -163,7 +163,9 @@ async def test_all_direct_writes_share_policy_and_audit_without_secret_leaks():
         target = agent.targets.issue(original, located.locator)
         token = ApprovalToken.issue(requests[0], target, SECRET)
         allowed = await agent.execute(requests[0], target, token)
-        assert allowed.status is ActStatus.SUCCEEDED
+        assert allowed.status is ActStatus.FAILED
+        assert allowed.error_code == "ERR_BUSINESS_POSTCONDITION_REQUIRED"
+        assert [call["kind"] for call in agent.executor.calls].count("click") == 1
         for request in requests[1:]:
             result = await agent.execute(request, target)
             assert result.status is ActStatus.NEEDS_APPROVAL
@@ -178,7 +180,7 @@ async def test_all_direct_writes_share_policy_and_audit_without_secret_leaks():
         counters = agent.metrics_snapshot()["counters"]
         assert counters.get("policy.handoff", 0) == 0
         assert counters["policy.denied"] == 1
-        assert counters["policy.commit"] == 1
+        assert counters.get("policy.commit", 0) == 0
     finally:
         await agent.close()
 
@@ -214,8 +216,95 @@ async def test_located_commit_accepts_only_matching_target_and_parameters():
 
         agent.perception.locate = matching_locate
         allowed = await agent.click_by("OK", request=request, approval=token)
-        assert allowed.ok is True
+        assert allowed.ok is False
+        assert allowed.meta["error_code"] == "ERR_BUSINESS_POSTCONDITION_REQUIRED"
         assert [call["kind"] for call in agent.executor.calls].count("click") == 1
+    finally:
+        await agent.close()
+
+
+async def test_external_commit_requires_applicable_business_post_submit_evidence():
+    agent = DesktopAgent(
+        OsaConfig(stub_mode=True, approval_secret=SECRET, external_commit_allowlist=frozenset({"click"}))
+    )
+    try:
+        observation = await agent.observe()
+        target = agent.targets.issue(observation, (await agent.perception.locate("OK", observation.screenshot)).locator)
+        request = replace(
+            make_request(SideEffect.EXTERNAL_COMMIT),
+            postconditions=(Postcondition(kind="ax_exists", path="AXButton:OK", expected=True),),
+        )
+        approval = ApprovalToken.issue(request, target, SECRET)
+        result = await agent.execute(request, target, approval)
+        assert result.status is ActStatus.SUCCEEDED
+        assert result.postcondition_results[0]["status"] == "PASSED"
+
+        pixel_request = replace(
+            make_request(SideEffect.EXTERNAL_COMMIT),
+            action_id="pixel-only",
+            idempotency_key="pixel-only",
+            postconditions=(Postcondition(kind="pixel_changed", expected=True),),
+        )
+        pixel_approval = ApprovalToken.issue(pixel_request, target, SECRET)
+        pixel = await agent.execute(pixel_request, target, pixel_approval)
+        assert pixel.status is ActStatus.FAILED
+        assert pixel.error_code == "ERR_BUSINESS_POSTCONDITION_REQUIRED"
+    finally:
+        await agent.close()
+
+
+async def test_expired_approval_and_deadline_are_rechecked_before_dispatch():
+    agent = DesktopAgent(
+        OsaConfig(stub_mode=True, approval_secret=SECRET, external_commit_allowlist=frozenset({"click"}))
+    )
+    try:
+        request = replace(make_request(SideEffect.EXTERNAL_COMMIT), deadline=time.time() + 60)
+        observation = await agent.observe()
+        target = agent.targets.issue(observation, (await agent.perception.locate("OK", observation.screenshot)).locator)
+        approval = ApprovalToken.issue(request, target, SECRET, lifetime_s=0.01)
+
+        async def delayed_observe(task_id=""):
+            import asyncio
+
+            await asyncio.sleep(0.02)
+            return await agent.perception.observe(task_id=task_id)
+
+        agent.observe = delayed_observe
+        result = await agent.execute(request, target, approval)
+        assert result.status is ActStatus.DENIED
+        assert result.error_code == "ERR_APPROVAL_EXPIRED"
+        assert not any(call["kind"] == "click" for call in agent.executor.calls)
+    finally:
+        await agent.close()
+
+
+async def test_request_deadline_is_rechecked_before_reversible_dispatch():
+    agent = DesktopAgent(OsaConfig(stub_mode=True))
+    try:
+        request = replace(make_request(), deadline=time.time() + 0.01)
+
+        async def delayed_observe(task_id=""):
+            import asyncio
+
+            await asyncio.sleep(0.02)
+            return await agent.perception.observe(task_id=task_id)
+
+        agent.observe = delayed_observe
+        result = await agent.execute(request)
+        assert result.status is ActStatus.DENIED
+        assert result.error_code == "ERR_REQUEST_DEADLINE_EXCEEDED"
+        assert not any(call["kind"] == "click" for call in agent.executor.calls)
+    finally:
+        await agent.close()
+
+
+async def test_definitive_executor_failure_is_not_retryable():
+    agent = DesktopAgent(OsaConfig(stub_mode=True))
+    try:
+        request = replace(make_request(), verb="unsupported")
+        result = await agent.execute(request)
+        assert result.status is ActStatus.FAILED
+        assert result.retryable is False
     finally:
         await agent.close()
 

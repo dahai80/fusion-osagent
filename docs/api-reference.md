@@ -8,7 +8,7 @@ title: { zh: "fusion-osagent API 参考", en: "fusion-osagent API reference" }
 audience: engineer
 status: draft
 version: 1.1.4
-updated: 2026-12-23
+updated: 2026-12-24
 owner: "@dahai"
 source_of_truth:
   - README.md
@@ -56,12 +56,14 @@ Computer-Use 对齐动作（全部 async）：
 | `assert_state(...)` | 动作后帧断言（像素 diff + VLM 验证） |
 | `heal(...)` | 多定位器自愈：ax-label → ax-role → visual |
 | `som_view(...)` | Set-of-Mark 编号标注视图 |
-| `replay(script)` | 逐步回放语义化脚本，每步带帧断言 + 视觉守卫；GUI 写共享持久事务与审批策略 |
+| `replay(script)` | 逐步回放语义化脚本，每步带帧断言 + 视觉守卫；AX/视觉守卫重新定位，point target 不跨快照免检；GUI 写共享持久事务与审批策略 |
 | `close()` | 释放资源；如注册过集群则注销 |
 
-所有直接 GUI 写共用 `ActionPolicy`。`READ` 和 `REVERSIBLE` 不需要审批；`UNKNOWN` 永远拒绝；`EXTERNAL_COMMIT` 要求 verb allowlist、L1/L2 目标和有效 HMAC `ApprovalToken`。缺 token 返回 `NEEDS_APPROVAL`，无效、过期或绑定不匹配返回 `DENIED`，L3 外部提交返回 `HANDOFF_REQUIRED`。审批绑定稳定目标身份和参数，执行前新鲜度独立复核；token 不是长期元素 ID，也不豁免陈旧检查。
+所有直接 GUI 写共用 `ActionPolicy`。`READ` 和 `REVERSIBLE` 不需要审批；`UNKNOWN` 永远拒绝；`EXTERNAL_COMMIT` 要求 verb allowlist、L1/L2 目标和有效 HMAC `ApprovalToken`。缺 token 返回 `NEEDS_APPROVAL`，无效、过期或绑定不匹配返回 `DENIED`，L3 外部提交返回 `HANDOFF_REQUIRED`。审批绑定稳定目标身份和参数，执行前新鲜度独立复核；重新观测和目标校验后、事务认领前再次检查 deadline 和审批，过期请求不能派发。token 不是长期元素 ID，也不豁免陈旧检查。
 
-`ActRequest.postconditions` 支持 AX 值/存在性、顶层浏览器 URL、document/page_state 标量路径、结构化视觉证据及显式像素变化回退。所有条件共享同一份写后观测；不满足条件会在 `Postcondition.timeout_s` 和请求 deadline 的共同上限内重新观测，超时结果为 `FAILED`。像素变化不能覆盖业务条件失败，错误证据 fail closed。可能写操作的超时、响应丢失或写后观测失败返回不可盲重试的 `UNKNOWN_OUTCOME`；旧 `ActionResult.ok` 仅投影 `SUCCEEDED`。非 READ 成功结果的 `next_observation` 是写后观测；READ 保留派发前观测，UNKNOWN 写后观测失败时该字段为空。策略不会把密钥、token 签名、输入文本或敏感参数写入日志或审计。
+`ActRequest.postconditions` 支持 AX 值/存在性、顶层浏览器 URL、document/page_state 标量路径、结构化视觉证据及显式像素变化回退。`EXTERNAL_COMMIT` 必须声明至少一个适用非像素业务条件（`url_equals`、`document_equals`、`ax_equals`、`ax_exists`）且至少一个通过；缺失时返回 `ERR_BUSINESS_POSTCONDITION_REQUIRED`。所有条件共享同一份写后观测；不满足条件会在 `Postcondition.timeout_s` 和请求 deadline 的共同上限内重新观测，超时结果为 `FAILED`。像素变化不能覆盖业务条件失败，错误证据 fail closed。可能写操作的超时、响应丢失或写后观测失败返回不可盲重试的 `UNKNOWN_OUTCOME`；明确适配器失败默认 retryable，除非适配器显式返回 `retryable=False`；不支持动词返回 `ERR_UNSUPPORTED_ACTION` 且不可重试。旧 `ActionResult.ok` 仅投影 `SUCCEEDED`，并保留实测 `latency_ms`。非 READ 成功结果的 `next_observation` 是写后观测；READ 保留派发前观测，UNKNOWN 写后观测失败时该字段为空。策略不会把密钥、token 签名、输入文本或敏感参数写入日志或审计。
+
+`TransactionJournal` 持久结果中的 observed effect、evidence refs 和业务后置条件使用共享保守脱敏，原始业务 evidence 只保存 `redacted` 标记；恢复要求相同请求摘要和已校验目标上下文，不匹配时抛出 `ERR_TRANSACTION_ID_CONFLICT` 并保留中断记录。
 
 `task_id="browser:..."` 路由到浏览器协议观测。`execute()` 支持浏览器 `navigate`（`text` 为 URL）、typed-target `click` 和 `type`，并复用 URL/AX 后置条件；无目标的 navigate 使用 `browser-root` 语义目标。其他写操作要求元素目标，key、focus、drag 明确返回 `ERR_UNSUPPORTED_BROWSER_ACTION`；scroll 在上游 #45 前也不可用。真实客户端缺 viewport/capture 尺寸与 CSS 映射（#46）时协议观测降级桌面，不把 stub 尺寸当成生产能力。
 

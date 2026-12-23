@@ -13,6 +13,7 @@ from os_agent.benchmarks.runner import (
     TaskStatus,
     load_tasks,
     run_suite,
+    task_definition_digest,
 )
 from os_agent.benchmarks.stub import StubBenchmarkRunner
 from os_agent.cli import main
@@ -33,6 +34,7 @@ async def test_repeats_count_every_attempt():
     assert report.successes == 3
     assert len(report.outcomes) == 3
     assert [outcome.attempt for outcome in report.outcomes] == [1, 2, 3]
+    assert all(outcome.task_digest == task_definition_digest(task()) for outcome in report.outcomes)
     assert report.success_rate == 1.0
 
 
@@ -61,6 +63,8 @@ async def test_timeout_is_failure_and_cancels_attempt():
     assert report.successes == 0
     assert report.outcomes[0].status is TaskStatus.TIMEOUT
     assert report.outcomes[0].failure_class == "environment"
+    assert report.outcomes[0].task_digest
+    assert len(report.outcomes[0].task_digest) == 64
     assert report.to_dict()["regression_cases"][0]["failure_class"] == "environment"
 
 
@@ -72,6 +76,7 @@ async def test_runner_exception_uses_deterministic_failure_taxonomy(caplog):
     report = await run_suite([task("denied")], denied_runner, repeats=1)
     assert report.outcomes[0].status is TaskStatus.ERROR
     assert report.outcomes[0].failure_class == "policy"
+    assert report.outcomes[0].task_digest == task_definition_digest(task("denied"))
     assert "private" not in caplog.text
 
 

@@ -2,10 +2,14 @@ from __future__ import annotations
 
 import json
 import time
+from dataclasses import replace
 
+import pytest
+
+from os_agent.adapters.base import Locator
 from os_agent.api import DesktopAgent
 from os_agent.config import OsaConfig
-from os_agent.contracts import ActRequest, ActStatus, ContractError, Postcondition, SideEffect
+from os_agent.contracts import ActRequest, ActResult, ActStatus, ContractError, Postcondition, SideEffect
 from os_agent.policy import ApprovalToken
 from os_agent.recorder import Recording, Step
 from os_agent.replayer import Replayer
@@ -234,6 +238,44 @@ async def test_explicit_recovery_requires_fresh_observation_and_decision(tmp_pat
         await agent.close()
 
 
+async def test_recovery_rejects_different_target_and_preserves_interrupted_evidence(tmp_path):
+    path = str(tmp_path / "transactions.json")
+    journal = TransactionJournal(path)
+    agent = DesktopAgent(OsaConfig(stub_mode=True))
+    try:
+        observation = await agent.observe()
+        located = await agent.perception.locate("OK", observation.screenshot)
+        target = agent.targets.issue(observation, located.locator)
+        request = replace(make_request(), target=target)
+        journal.begin(request, validated_target=target)
+        journal.dispatched(request.action_id)
+        other = replace(target, element_token="different")
+        with pytest.raises(ContractError, match="ERR_TRANSACTION_ID_CONFLICT"):
+            journal.recover(replace(request, target=other), "approve_reexecution", observation, validated_target=other)
+        record = journal.get(request.action_id)
+        assert record is not None and record.state is TransactionState.DISPATCHED
+        assert journal.recover(request, "approve_reexecution", observation, validated_target=target) is None
+        assert journal.get(request.action_id).state is TransactionState.CLAIMED
+    finally:
+        await agent.close()
+
+
+def test_transaction_result_sanitizes_observed_and_business_evidence(tmp_path):
+    journal = TransactionJournal(str(tmp_path / "transactions.json"))
+    request = make_request()
+    journal.begin(request)
+    secret = "sensitive-business-state"
+    result = ActResult(
+        status=ActStatus.SUCCEEDED,
+        observed_effect={"url": f"https://oauth.test/callback#access_token={secret}"},
+        postcondition_results=({"kind": "document_equals", "status": "FAILED", "evidence": {"actual": secret}},),
+    )
+    journal.complete(request.action_id, result=result)
+    encoded = (tmp_path / "transactions.json").read_text()
+    assert secret not in encoded
+    assert journal.begin(request).status is ActStatus.SUCCEEDED
+
+
 async def test_completed_result_write_failure_is_unknown_outcome(tmp_path):
     agent = DesktopAgent(OsaConfig(stub_mode=True))
     path = str(tmp_path / "transactions.json")
@@ -256,7 +298,7 @@ async def test_completed_result_write_failure_is_unknown_outcome(tmp_path):
 async def test_replay_external_commit_cannot_bypass_approval():
     agent = DesktopAgent(OsaConfig(stub_mode=True, external_commit_allowlist=frozenset({"click"})))
     script = Script(
-        steps=[ScriptStep(1, "click", "", "point", {"at": [1.0, 2.0]})], meta={"side_effect": "EXTERNAL_COMMIT"}
+        steps=[ScriptStep(1, "click", "OK", "ax", {"at": [1.0, 2.0]})], meta={"side_effect": "EXTERNAL_COMMIT"}
     )
     try:
         report = await Replayer(agent).replay_script(script)
@@ -277,6 +319,18 @@ async def test_replay_external_commit_cannot_bypass_approval():
         await agent.close()
 
 
+async def test_replay_point_target_requires_same_snapshot_or_explicit_relocation():
+    agent = DesktopAgent(OsaConfig(stub_mode=True))
+    script = Script(steps=[ScriptStep(1, "click", "", "point", {"at": [1.0, 2.0]})])
+    try:
+        report = await Replayer(agent).replay_script(script)
+        assert report.failed == 1
+        assert report.results[0].error_code == "ERR_FINGERPRINT_DRIFT"
+        assert not any(call["kind"] == "click" for call in agent.executor.calls)
+    finally:
+        await agent.close()
+
+
 async def test_replay_interrupted_step_does_not_reexecute(tmp_path):
     agent = DesktopAgent(OsaConfig(stub_mode=True))
 
@@ -287,7 +341,7 @@ async def test_replay_interrupted_step_does_not_reexecute(tmp_path):
             return FrameAssertion(ok=True, changed=True, changed_ratio=1.0)
 
     agent.asserter = PassingAsserter()
-    script = Script(steps=[ScriptStep(1, "click", "", "point", {"at": [1.0, 2.0]})])
+    script = Script(steps=[ScriptStep(1, "click", "OK", "ax", {"at": [1.0, 2.0]})])
     path = str(tmp_path / "replay.jsonl")
     try:
         first = await Replayer(agent).replay_script(script, idempotency_key="crash", ledger_path=path)
@@ -332,7 +386,7 @@ async def test_replay_uses_durable_journal_without_idempotency_key(tmp_path):
             return FrameAssertion(ok=True, changed=True, changed_ratio=1.0)
 
     agent.asserter = PassingAsserter()
-    script = Script(steps=[ScriptStep(1, "click", "", "point", {"at": [1.0, 2.0]})])
+    script = Script(steps=[ScriptStep(1, "click", "OK", "ax", {"at": [1.0, 2.0]})])
     try:
         first = await Replayer(agent).replay_script(script)
         second = await Replayer(agent).replay_script(script)
@@ -354,7 +408,7 @@ async def test_replay_ledger_key_scopes_durable_duplicate(tmp_path):
             return FrameAssertion(ok=True, changed=True, changed_ratio=1.0)
 
     agent.asserter = PassingAsserter()
-    script = Script(steps=[ScriptStep(1, "click", "", "point", {"at": [1.0, 2.0]})])
+    script = Script(steps=[ScriptStep(1, "click", "OK", "ax", {"at": [1.0, 2.0]})])
     try:
         first = await Replayer(agent).replay_script(
             script, idempotency_key="run-a", ledger_path=str(tmp_path / "a.jsonl")
@@ -390,7 +444,7 @@ async def test_recording_external_commit_requires_approval():
 
 async def test_failed_replay_assertion_does_not_hide_transaction_error():
     agent = DesktopAgent(OsaConfig(stub_mode=True))
-    script = Script(steps=[ScriptStep(1, "click", "", "point", {"at": [1.0, 2.0]})], meta={"side_effect": "UNKNOWN"})
+    script = Script(steps=[ScriptStep(1, "click", "OK", "ax", {"at": [1.0, 2.0]})], meta={"side_effect": "UNKNOWN"})
     try:
         report = await Replayer(agent).replay_script(script)
         assert report.failed == 1
@@ -399,5 +453,24 @@ async def test_failed_replay_assertion_does_not_hide_transaction_error():
         assert not any(
             call["kind"] in {"click", "type_text", "key_press", "scroll", "drag"} for call in agent.executor.calls
         )
+    finally:
+        await agent.close()
+
+
+async def test_replay_validates_original_target_instead_of_reissuing_point_target():
+    agent = DesktopAgent(OsaConfig(stub_mode=True))
+    original = await agent.observe()
+    target = agent.targets.issue(original, Locator(kind="point", x=1.0, y=2.0))
+
+    async def changed_observe(task_id=""):
+        return replace(original, generation=original.generation + 1)
+
+    agent.observe = changed_observe
+    request = replace(make_request(), target=target, parameters={"x": 1.0, "y": 2.0, "replay": True})
+    try:
+        result = await agent.execute(request)
+        assert result.status is ActStatus.STALE_TARGET
+        assert result.error_code == "ERR_GENERATION_CHANGED"
+        assert not any(call["kind"] == "click" for call in agent.executor.calls)
     finally:
         await agent.close()

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 
 from os_agent.api import DesktopAgent
@@ -36,6 +38,24 @@ async def test_screenshot_stub_returns_frame():
 
 
 @pytest.mark.asyncio
+async def test_click_compatibility_result_preserves_measured_latency():
+    agent = DesktopAgent(OsaConfig(stub_mode=True))
+
+    async def delayed_observe(task_id=""):
+        await asyncio.sleep(0.002)
+        return await agent.perception.observe(task_id=task_id)
+
+    agent.observe = delayed_observe
+    try:
+        result = await agent.click(100.0, 200.0)
+        assert result.ok is True
+        assert result.latency_ms >= 2
+        assert result.latency_ms == result.meta["latency_ms"]
+    finally:
+        await agent.close()
+
+
+@pytest.mark.asyncio
 async def test_click_logs_and_returns_ok():
     agent = DesktopAgent(OsaConfig(stub_mode=True))
     try:
@@ -43,6 +63,7 @@ async def test_click_logs_and_returns_ok():
         assert res.ok is True
         assert res.action == "click"
         assert res.latency_ms >= 0
+        assert res.latency_ms == res.meta["latency_ms"]
     finally:
         await agent.close()
 

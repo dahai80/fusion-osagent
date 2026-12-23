@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
 import math
 import time
@@ -58,6 +59,7 @@ class TaskOutcome:
     failure_class: str | None = None
     business_ok: bool = False
     evidence: dict[str, Any] = field(default_factory=dict)
+    task_digest: str = ""
 
     def __post_init__(self) -> None:
         if self.business_ok and self.status is not TaskStatus.PASS:
@@ -120,6 +122,11 @@ class BenchmarkReport:
 Runner = Callable[[BenchmarkTask], Awaitable[TaskOutcome]]
 
 
+def task_definition_digest(item: BenchmarkTask) -> str:
+    payload = json.dumps(asdict(item), sort_keys=True, separators=(",", ":"), allow_nan=False)
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
 def wilson_interval(successes: int, attempts: int) -> tuple[float, float]:
     if attempts <= 0:
         return (0.0, 0.0)
@@ -175,6 +182,7 @@ async def run_suite(
                     attempt,
                     sanitize_trace(str(exc)),
                 )
+            outcome.task_digest = task_definition_digest(item)
             if outcome.status is not TaskStatus.PASS:
                 outcome.failure_class = classify_failure(
                     failure_class=outcome.failure_class,

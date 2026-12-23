@@ -8,7 +8,7 @@ title: { zh: "fusion-osagent 变更日志", en: "fusion-osagent changelog" }
 audience: engineer
 status: draft
 version: 1.1.4
-updated: 2026-12-23
+updated: 2026-12-24
 owner: "@dahai"
 source_of_truth:
   - CHANGELOG.md
@@ -21,6 +21,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
+
+### Fixed
+
+- Harden the computer-use runtime after whole-branch review: reauthorize deadlines and approvals after fresh observation, require passing non-pixel business evidence for external commits, validate original replay targets, fail closed on unavailable replay assertions, preserve exact recovery identity and interrupted evidence, and redact durable business evidence. Preserve compatibility latency, explicit retry semantics and benchmark report integrity. Offline verification: 301 passed, 7 skipped; live acceptance remains blocked.
 
 ### Added
 

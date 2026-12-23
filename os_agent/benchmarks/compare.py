@@ -43,12 +43,24 @@ def load_report(path: str | Path) -> dict[str, Any]:
 
 def _report(payload: dict[str, Any] | BenchmarkReport) -> BenchmarkReport:
     if isinstance(payload, BenchmarkReport):
+        _validate_summary(payload)
         return payload
     if payload.get("schema_version") != "1.0":
         raise ValueError("benchmark report schema_version must be '1.0'")
     raw_fingerprint = payload.get("fingerprint")
     if not isinstance(raw_fingerprint, dict):
         raise ValueError("benchmark report requires a fingerprint")
+    required = {"runtime", "model", "hardware", *_FIXED_FIELDS} - {"hardware"}
+    missing = sorted(field for field in required if not raw_fingerprint.get(field))
+    if missing:
+        raise ValueError(f"benchmark report missing mandatory fingerprints: {', '.join(missing)}")
+    raw_outcomes = payload.get("outcomes")
+    if not isinstance(raw_outcomes, list):
+        raise ValueError("benchmark report outcomes must be a list")
+    for raw in raw_outcomes:
+        digest = raw.get("task_digest") if isinstance(raw, dict) else None
+        if not isinstance(digest, str) or len(digest) != 64 or any(char not in "0123456789abcdef" for char in digest):
+            raise ValueError("every outcome requires a valid task_digest")
     fingerprint = BenchmarkFingerprint(
         runtime=str(raw_fingerprint.get("runtime", "")),
         model=str(raw_fingerprint.get("model", "")),
@@ -65,7 +77,7 @@ def _report(payload: dict[str, Any] | BenchmarkReport) -> BenchmarkReport:
                 "failure_class": raw.get("failure_class"),
             }
         )
-        for raw in payload.get("outcomes", [])
+        for raw in raw_outcomes
     ]
     report = BenchmarkReport(
         attempts=int(payload.get("attempts", len(outcomes))),
@@ -74,7 +86,19 @@ def _report(payload: dict[str, Any] | BenchmarkReport) -> BenchmarkReport:
         fingerprint=fingerprint,
         elapsed_ms=int(payload.get("elapsed_ms", 0)),
     )
+    _validate_summary(report)
     return report
+
+
+def _validate_summary(report: BenchmarkReport) -> None:
+    successes = sum(item.status is TaskStatus.PASS for item in report.outcomes)
+    if report.attempts != len(report.outcomes):
+        raise ValueError("benchmark report attempts disagree with outcomes")
+    if report.successes != successes:
+        raise ValueError("benchmark report successes disagree with outcomes")
+    for item in report.outcomes:
+        if len(item.task_digest) != 64 or any(char not in "0123456789abcdef" for char in item.task_digest):
+            raise ValueError("every outcome requires a valid task_digest")
 
 
 def _fingerprint(report: BenchmarkReport) -> dict[str, str]:
@@ -108,6 +132,8 @@ def _validate_comparison(
     after_keys = [(item.task_id, item.attempt) for item in after.outcomes]
     if not before_keys or before_keys != after_keys or len(set(before_keys)) != len(before_keys):
         raise ValueError("paired reports require identical unique task_id and attempt sequences")
+    if any(old.task_digest != new.task_digest for old, new in zip(before.outcomes, after.outcomes, strict=True)):
+        raise ValueError("paired reports require identical task definition digests")
 
 
 def _percentile(values: list[int], percentile: float) -> float:

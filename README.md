@@ -8,7 +8,7 @@ title: { zh: "fusion-osagent 自述文件", en: "fusion-osagent readme" }
 audience: engineer
 status: draft
 version: 1.1.4
-updated: 2026-12-23
+updated: 2026-12-24
 owner: "@dahai"
 source_of_truth:
   - README.md
@@ -147,6 +147,12 @@ include sanitized regression reproductions. Comparisons preserve every task
 attempt and add Wilson and paired-bootstrap intervals, latency/token deltas
 and a fail-closed safety/release gate.
 
+Comparisons also require complete mandatory fingerprints, internally
+consistent attempt/success counts and an identical canonical `task_digest` for
+every pair. Normal, timeout and exception outcomes all carry the SHA-256 digest
+of the complete task definition, so changed tasks cannot be paired under the
+same ID and attempt number.
+
 ### Controlled declarative plans
 
 `DesktopAgent.execute_declarative_plan()` executes caller-allowlisted,
@@ -244,9 +250,9 @@ asyncio.run(main())
 
 Direct clicks, semantic clicks, human-like movement, typing, keys, scrolling, dragging and app focus now share `DesktopAgent.execute()`. `READ` and explicitly declared `REVERSIBLE` actions need no approval but still pass target freshness checks. `UNKNOWN` is always denied; legacy unbound text entry is `UNKNOWN` rather than implicitly trusted. `EXTERNAL_COMMIT` additionally requires an explicit verb allowlist, an L1/L2 target and a short-lived HMAC `ApprovalToken` bound to action IDs, target identity, parameters and expiry. L3 commits return `HANDOFF_REQUIRED`. Configure `OSA_APPROVAL_SECRET` and `OSA_EXTERNAL_COMMIT_ALLOWLIST`; missing configuration denies commits. Policy decisions expose `policy.denied`, `policy.handoff`, `policy.needs_approval` and `policy.commit` metrics without logging secrets, signatures or sensitive parameters.
 
-`ActRequest.postconditions` supports `ax_equals`, `ax_exists`, `url_equals`, `document_equals`, `visual_contains` and explicit `pixel_changed` fallback. All conditions are evaluated against the same post-action observation; failed conditions wait only until the bounded request deadline and never let a pixel change override a failed business condition. Malformed or unavailable evidence fails closed. Adapter timeouts, transport loss after a possible write and post-action capture failures return non-retryable `UNKNOWN_OUTCOME`; definitive adapter failures may be retryable. Legacy `ActionResult.ok` is true only for `SUCCEEDED`.
+`ActRequest.postconditions` supports `ax_equals`, `ax_exists`, `url_equals`, `document_equals`, `visual_contains` and explicit `pixel_changed` fallback. Every `EXTERNAL_COMMIT` must declare an applicable non-pixel business condition and have at least one passing business result; otherwise it returns `ERR_BUSINESS_POSTCONDITION_REQUIRED`. All conditions are evaluated against the same post-action observation; failed conditions wait only until the bounded request deadline and never let a pixel change override a failed business condition. Malformed or unavailable evidence fails closed. Adapter timeouts, transport loss after a possible write and post-action capture failures return non-retryable `UNKNOWN_OUTCOME`. Definitive adapter failures are retryable by default unless explicitly marked otherwise; unsupported verbs return `ERR_UNSUPPORTED_ACTION` and are non-retryable. Legacy `ActionResult.ok` is true only for `SUCCEEDED`, and its `latency_ms` preserves the measured action latency.
 
-`TransactionJournal` (`OSA_TRANSACTION_JOURNAL_PATH`, default `~/.fusion-osagent/transactions/actions.json`) persists the claim, dispatch and typed result of every direct or replay GUI write under flock protection. A repeated action ID with the same request digest returns its durable result without another dispatch; changed parameters, targets or postconditions return `ERR_TRANSACTION_ID_CONFLICT`. Interrupted writes never auto-reexecute: dispatched external commits return `UNKNOWN_OUTCOME`, while other incomplete transactions require explicit recovery with a fresh observation. A durable result-write failure also returns non-retryable `UNKNOWN_OUTCOME`. Replay keeps per-step frame assertions and `ReplayLedger` compatibility but uses the same execute path and approval policy. Its explicit idempotency key scopes independent runs; anonymous replays deduplicate through the durable journal. Journal payloads exclude raw input text, approval secrets and signatures.
+`TransactionJournal` (`OSA_TRANSACTION_JOURNAL_PATH`, default `~/.fusion-osagent/transactions/actions.json`) persists the claim, dispatch and typed result of every direct or replay GUI write under flock protection. A repeated action ID with the same request digest returns its durable result without another dispatch; changed parameters, targets or postconditions return `ERR_TRANSACTION_ID_CONFLICT`. Interrupted writes never auto-reexecute: dispatched external commits return `UNKNOWN_OUTCOME`, while other incomplete transactions require explicit recovery with a fresh observation and the exact original request/validated-target identity. Conflicting recovery preserves the interrupted record. A durable result-write failure also returns non-retryable `UNKNOWN_OUTCOME`. Replay keeps per-step frame assertions and `ReplayLedger` compatibility but uses the same execute path and approval policy. AX and visual guards relocate semantically; fixed-coordinate targets from another observation fail closed rather than being silently reissued. Mutating replay with unavailable assertion evidence fails closed. Its explicit idempotency key scopes independent runs; anonymous replays deduplicate through the durable journal. Durable results redact typed text, approval material, credentials, sensitive URL components and raw business evidence.
 
 Record → translate → replay (Phase 3):
 

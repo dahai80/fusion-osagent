@@ -552,7 +552,13 @@ class DesktopAgent:
             meta["error_code"] = error_code
         if loc is not None:
             meta["point"] = list(loc.as_point())
-        return ActionResult(ok=ok, action=action, error=error, meta=meta)
+        return ActionResult(
+            ok=ok,
+            action=action,
+            error=error,
+            latency_ms=int(result.observed_effect.get("latency_ms", 0)),
+            meta=meta,
+        )
 
     def _record_policy(self, request: ActRequest, target: Target | None, result: ActResult) -> None:
         status = result.status
@@ -632,7 +638,6 @@ class DesktopAgent:
     ) -> ActResult:
         actual_target = target or request.target
         t0 = time.monotonic()
-        replay_request = request.parameters.get("replay")
         if request.side_effect_class not in (SideEffect.READ, SideEffect.REVERSIBLE):
             rejection = self.policy.authorize(request, actual_target, approval)
             if rejection is not None:
@@ -660,11 +665,6 @@ class DesktopAgent:
                 locator = Locator(
                     kind="point", x=request.parameters.get("x1", 0.0), y=request.parameters.get("y1", 0.0)
                 )
-        elif replay_request is not None:
-            locator = actual_target.locator_fallbacks[0]
-            if locator.kind == "point":
-                actual_target = self.targets.issue(fresh, locator)
-                locator = None
         else:
             locator = None
         if locator is not None:
@@ -692,6 +692,10 @@ class DesktopAgent:
             )
             return ActResult(status=ActStatus.STALE_TARGET, error_code=code, next_observation=fresh)
         try:
+            rejection = self.policy.authorize(request, actual_target, approval)
+            if rejection is not None:
+                self._record_policy(request, actual_target, rejection)
+                return rejection
             identity_target = actual_target if request.target is not None or target is not None else None
             duplicate = await asyncio.to_thread(self.transactions.begin, request, validated_target=identity_target)
             if duplicate is not None:
@@ -720,12 +724,22 @@ class DesktopAgent:
             if res.get("ok")
             else str(res.get("error_code", "ERR_EXECUTOR_ACTION"))
         )
-        retryable = bool(res.get("retryable", not res.get("ok") and not outcome_unknown))
+        retryable = (
+            bool(res.get("retryable", error_code == "ERR_EXECUTOR_ACTION")) and status is not ActStatus.UNKNOWN_OUTCOME
+        )
         postcondition_results: tuple[dict, ...] = ()
         after = fresh
+        business_kinds = {"url_equals", "document_equals", "ax_equals", "ax_exists"}
+        business_required = request.side_effect_class is SideEffect.EXTERNAL_COMMIT
+        business_evidence_available = any(item.kind in business_kinds for item in request.postconditions)
         if status is ActStatus.SUCCEEDED and request.side_effect_class is not SideEffect.READ:
             from os_agent.verification import VerificationStatus, verify_all
 
+            if business_required and not business_evidence_available:
+                status = ActStatus.FAILED
+                error_code = "ERR_BUSINESS_POSTCONDITION_REQUIRED"
+                retryable = False
+                res = {**res, "ok": False, "error": "external commit requires non-pixel business postconditions"}
             try:
                 if request.postconditions:
                     postcondition_results, after = await verify_all(
@@ -748,7 +762,14 @@ class DesktopAgent:
                 res = {**res, "ok": False, "outcome": "unknown", "error": "post-action observation unavailable"}
             else:
                 failed = [item for item in postcondition_results if item["status"] != VerificationStatus.PASSED.value]
-                if failed:
+                if business_required:
+                    business_results = [item for item in postcondition_results if item["kind"] in business_kinds]
+                    if not any(item["status"] == VerificationStatus.PASSED.value for item in business_results):
+                        status = ActStatus.FAILED
+                        error_code = "ERR_BUSINESS_POSTCONDITION_REQUIRED"
+                        retryable = False
+                        res = {**res, "ok": False, "error": "non-pixel business postcondition did not pass"}
+                if failed and error_code != "ERR_BUSINESS_POSTCONDITION_REQUIRED":
                     status = ActStatus.FAILED
                     error_code = "ERR_POSTCONDITION_FAILED"
                     retryable = False
@@ -857,7 +878,7 @@ class DesktopAgent:
             destination = Locator(kind="point", x=parameters.get("x2"), y=parameters.get("y2"))
             return await self.executor.drag(locator, destination)
         log.warning("execute unsupported verb action=%s verb=%s", request.action_id, request.verb)
-        return {"ok": False, "error": "unsupported action verb"}
+        return {"ok": False, "error_code": "ERR_UNSUPPORTED_ACTION", "error": "unsupported action verb"}
 
     async def _act_raw(self, action: str, fn) -> ActionResult:
         t0 = time.monotonic()
