@@ -222,9 +222,12 @@ screenshots, tier-L3 observations, visual grounding, fail-closed capability
 reporting); a real click was correctly rejected by the executor's
 focused-app guard because host Accessibility reads return
 `kAXErrorCannotComplete` despite `AXIsProcessTrusted() == true` — a host TCC
-state, not an osagent defect. Live GUI actuation, live browser observation
-and VM guest readiness remain unexercised; this is not a full-GUI acceptance
-or a production readiness claim.
+state, not an osagent defect. The freshly built fusion-browser daemon also
+passed authenticated UDS health, and a real `browser:` observation failed
+closed to the desktop track exactly as designed (missing viewport/capture
+dimensions, upstream #46). Live GUI AX actuation and VM guest readiness
+remain unexercised; this is not a full-GUI acceptance or a production
+readiness claim.
 
 Programmatic:
 
