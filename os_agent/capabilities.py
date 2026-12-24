@@ -15,6 +15,15 @@ CAPABILITY_FIELDS = (
     "idempotency_support",
 )
 
+# fusion-autotest >=0.6.24 (issue #71): per-guest capability fields added in
+# schema 1.1. Absent in older payloads -> conservative False; present values
+# must be bool.
+GUEST_CAPABILITY_FIELDS = (
+    "guest_ax_read",
+    "horizontal_scroll",
+    "focus_app",
+)
+
 
 @dataclass(frozen=True)
 class ExecutionCapabilities:
@@ -26,6 +35,10 @@ class ExecutionCapabilities:
     execution_scope: str
     isolated_from_host: bool
     source: str
+    guest_ax_read: bool | None = None
+    horizontal_scroll: bool | None = None
+    focus_app: bool | None = None
+    scale_factor: float | None = None
     schema_version: str = "1.0"
     error_code: str | None = None
 
@@ -60,6 +73,12 @@ def capabilities_from_matrix(payload: dict, *, guest: bool) -> ExecutionCapabili
         if any(type(v) is not bool for v in per_action):
             return None
         values[field] = any(per_action)
+    for field in GUEST_CAPABILITY_FIELDS:
+        per_action = [a.get(field) for a in actions.values() if isinstance(a, dict)]
+        present = [v for v in per_action if v is not None]
+        if any(type(v) is not bool for v in present):
+            return None
+        values[field] = any(present) if present else False
     factory = guest_capabilities if guest else host_capabilities
     return factory(source="live", **values)
 
@@ -74,12 +93,25 @@ def capabilities_from_payload(payload: Any, *, guest: bool) -> ExecutionCapabili
     if not isinstance(values, dict) or any(type(values.get(field)) is not bool for field in CAPABILITY_FIELDS):
         return None
     schema_version = payload.get("schema_version", "1.0")
-    if schema_version != "1.0":
+    if schema_version not in ("1.0", "1.1"):
         log.warning("unsupported execution capability schema=%r", schema_version)
         return None
+    scale = values.get("scale_factor")
+    if scale is not None and (type(scale) is bool or not isinstance(scale, (int, float))):
+        log.warning("invalid scale_factor in capability payload: %r", scale)
+        return None
+    guest_values: dict[str, bool] = {}
+    for field in GUEST_CAPABILITY_FIELDS:
+        raw = values.get(field, False)
+        if type(raw) is not bool:
+            log.warning("invalid %s in capability payload: %r", field, raw)
+            return None
+        guest_values[field] = raw
     factory = guest_capabilities if guest else host_capabilities
     return factory(
         **{field: values[field] for field in CAPABILITY_FIELDS},
+        **guest_values,
+        scale_factor=float(scale) if scale is not None else None,
         source="live",
         schema_version=schema_version,
     )

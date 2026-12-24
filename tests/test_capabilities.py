@@ -279,3 +279,101 @@ async def test_vm_fleet_level_capability_metadata_translated():
     assert capabilities.background_write is False
     assert capabilities.guest_ax is False
     assert capabilities.requires_focus is True
+
+
+async def test_vm_fleet_schema_11_metadata_translated():
+    adapter = VmExecutorAdapter(OsaConfig(sandbox_mode="vm"))
+
+    class FakeFleet:
+        def capabilities(self):
+            return {
+                "schema_version": "1.1",
+                "background_read": False,
+                "background_write": False,
+                "requires_focus": True,
+                "guest_ax": False,
+                "guest_ax_read": True,
+                "horizontal_scroll": True,
+                "focus_app": True,
+                "scale_factor": 2.0,
+                "idempotency_support": False,
+            }
+
+    adapter._fleet = FakeFleet()
+    capabilities = await adapter.capabilities()
+    assert capabilities.source == "live"
+    assert capabilities.error_code is None
+    assert capabilities.guest_ax_read is True
+    assert capabilities.horizontal_scroll is True
+    assert capabilities.focus_app is True
+    assert capabilities.scale_factor == 2.0
+
+
+async def test_vm_fleet_schema_11_new_fields_absent_default_false():
+    adapter = VmExecutorAdapter(OsaConfig(sandbox_mode="vm"))
+
+    class FakeFleet:
+        def capabilities(self):
+            return {
+                "schema_version": "1.1",
+                "background_read": False,
+                "background_write": False,
+                "requires_focus": True,
+                "guest_ax": False,
+                "idempotency_support": False,
+            }
+
+    adapter._fleet = FakeFleet()
+    capabilities = await adapter.capabilities()
+    assert capabilities.source == "live"
+    assert capabilities.guest_ax_read is False
+    assert capabilities.horizontal_scroll is False
+    assert capabilities.focus_app is False
+    assert capabilities.scale_factor is None
+
+
+async def test_vm_fleet_invalid_scale_factor_rejected():
+    adapter = VmExecutorAdapter(OsaConfig(sandbox_mode="vm"))
+
+    class FakeFleet:
+        def capabilities(self):
+            return {
+                "schema_version": "1.1",
+                "background_read": False,
+                "background_write": False,
+                "requires_focus": True,
+                "guest_ax": False,
+                "idempotency_support": False,
+                "scale_factor": "2.0",
+            }
+
+    adapter._fleet = FakeFleet()
+    capabilities = await adapter.capabilities()
+    assert capabilities.source == "unavailable"
+    assert capabilities.error_code == "ERR_INVALID_CAPABILITIES"
+
+
+async def test_matrix_missing_new_fields_aggregate_false():
+    adapter = ExecutorAdapter(OsaConfig())
+
+    class MatrixModel:
+        def model_dump(self):
+            return {
+                "schema_version": 1,
+                "actions": {
+                    "click": {"background_read": True, "background_write": False, "requires_focus": True, "guest_ax": False, "idempotency_support": False},
+                },
+            }
+
+    class FakeExecutor:
+        def capabilities(self):
+            return MatrixModel()
+
+    adapter._ex = FakeExecutor()
+    capabilities = await adapter.capabilities()
+    assert capabilities.source == "live"
+    assert capabilities.guest_ax_read is False
+    assert capabilities.horizontal_scroll is False
+    assert capabilities.focus_app is False
+    assert capabilities.scale_factor is None
+    assert capabilities.background_read is True
