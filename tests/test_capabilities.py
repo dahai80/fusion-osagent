@@ -249,3 +249,33 @@ async def test_executor_all_false_matrix_stays_denied_and_live():
             assert value is True
         else:
             assert value is False
+
+
+async def test_vm_fleet_level_capability_metadata_translated():
+    adapter = VmExecutorAdapter(OsaConfig(sandbox_mode="vm"))
+
+    class FakeFleet:
+        def capabilities(self):
+            return {
+                "schema_version": "1.0",
+                "background_read": False,
+                "background_write": False,
+                "requires_focus": True,
+                "guest_ax": False,
+                "idempotency_support": False,
+                "guest_helper_actions": ["status", "screenshot", "click", "type", "key", "scroll", "drag"],
+            }
+
+    def _no_mailbox(self, name):
+        raise AssertionError("mailbox must not be touched for capability metadata")
+
+    FakeFleet.mailbox = _no_mailbox
+    adapter._fleet = FakeFleet()
+    capabilities = await adapter.capabilities()
+    assert capabilities.execution_scope == "guest"
+    assert capabilities.isolated_from_host is True
+    assert capabilities.source == "live"
+    assert capabilities.error_code is None
+    assert capabilities.background_write is False
+    assert capabilities.guest_ax is False
+    assert capabilities.requires_focus is True

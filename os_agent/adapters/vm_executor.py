@@ -75,10 +75,17 @@ class VmExecutorAdapter:
     async def capabilities(self) -> ExecutionCapabilities:
         try:
             fleet = await asyncio.wait_for(asyncio.to_thread(self._ensure), timeout=5.0)
-            values = await asyncio.wait_for(
-                asyncio.to_thread(fleet.mailbox(self.cfg.vm_name).call, "capabilities", {}, 5.0),
-                timeout=5.0,
-            )
+            # fusion-autotest >=0.6.23 (issue #69): capability metadata is a
+            # fleet-level read-only method, not a guest-helper mailbox action —
+            # the helper action list has no "capabilities" verb.
+            fleet_caps = getattr(fleet, "capabilities", None)
+            if callable(fleet_caps):
+                values = await asyncio.wait_for(asyncio.to_thread(fleet_caps), timeout=5.0)
+            else:
+                values = await asyncio.wait_for(
+                    asyncio.to_thread(fleet.mailbox(self.cfg.vm_name).call, "capabilities", {}, 5.0),
+                    timeout=5.0,
+                )
         except Exception as exc:
             log.warning("vm capability query unavailable: %s", type(exc).__name__)
             return unavailable_capabilities(guest=True)
