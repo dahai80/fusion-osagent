@@ -176,3 +176,76 @@ async def test_host_and_vm_stubs_expose_the_same_typed_contract():
     assert guest.background_write is False
     assert host.guest_ax is False
     assert guest.guest_ax is False
+
+
+async def test_executor_typed_capability_matrix_translated_to_live():
+    adapter = ExecutorAdapter(OsaConfig())
+
+    class MatrixModel:
+        def model_dump(self):
+            return {
+                "schema_version": 1,
+                "actions": {
+                    "screenshot": {
+                        "background_read": True,
+                        "background_write": False,
+                        "requires_focus": False,
+                        "guest_ax": False,
+                        "idempotency_support": False,
+                    },
+                    "click": {
+                        "background_read": False,
+                        "background_write": False,
+                        "requires_focus": True,
+                        "guest_ax": False,
+                        "idempotency_support": False,
+                    },
+                },
+            }
+
+    class FakeExecutor:
+        def capabilities(self):
+            return MatrixModel()
+
+    adapter._ex = FakeExecutor()
+    capabilities = await adapter.capabilities()
+    assert capabilities.source == "live"
+    assert capabilities.error_code is None
+    assert capabilities.background_read is True
+    assert capabilities.background_write is False
+    assert capabilities.requires_focus is True
+    assert capabilities.guest_ax is False
+    assert capabilities.idempotency_support is False
+
+
+async def test_executor_all_false_matrix_stays_denied_and_live():
+    adapter = ExecutorAdapter(OsaConfig())
+
+    class MatrixModel:
+        def model_dump(self):
+            return {
+                "schema_version": 1,
+                "actions": {
+                    "screenshot": {
+                        "background_read": False,
+                        "background_write": False,
+                        "requires_focus": True,
+                        "guest_ax": False,
+                        "idempotency_support": False,
+                    }
+                },
+            }
+
+    class FakeExecutor:
+        def capabilities(self):
+            return MatrixModel()
+
+    adapter._ex = FakeExecutor()
+    capabilities = await adapter.capabilities()
+    assert capabilities.source == "live"
+    for field in CAPABILITY_FIELDS:
+        value = getattr(capabilities, field)
+        if field == "requires_focus":
+            assert value is True
+        else:
+            assert value is False

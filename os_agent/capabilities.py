@@ -44,9 +44,32 @@ def guest_capabilities(**overrides: Any) -> ExecutionCapabilities:
     return ExecutionCapabilities(execution_scope="guest", isolated_from_host=True, **values)
 
 
+def capabilities_from_matrix(payload: dict, *, guest: bool) -> ExecutionCapabilities | None:
+    # Issue #82 wire format (fusion-executor >=0.2.31): a schema-versioned
+    # per-action matrix, not aggregate booleans. Aggregate conservatively:
+    # a capability is offered only if at least one action reports it True;
+    # requires_focus stays True when any action needs focus. Honesty-first —
+    # the executor only reports True with evidence, and empty matrices
+    # translate to all-denied rather than optimistic defaults.
+    actions = payload.get("actions")
+    if not isinstance(actions, dict) or not actions:
+        return None
+    values: dict[str, bool] = {}
+    for field in CAPABILITY_FIELDS:
+        per_action = [a.get(field) for a in actions.values() if isinstance(a, dict)]
+        if any(type(v) is not bool for v in per_action):
+            return None
+        values[field] = any(per_action)
+    factory = guest_capabilities if guest else host_capabilities
+    return factory(source="live", **values)
+
+
 def capabilities_from_payload(payload: Any, *, guest: bool) -> ExecutionCapabilities | None:
     if not isinstance(payload, dict):
         return None
+    matrix = capabilities_from_matrix(payload, guest=guest)
+    if matrix is not None:
+        return matrix
     values = payload.get("capabilities", payload)
     if not isinstance(values, dict) or any(type(values.get(field)) is not bool for field in CAPABILITY_FIELDS):
         return None

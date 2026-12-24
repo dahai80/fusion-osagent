@@ -83,6 +83,10 @@ class ExecutorAdapter:
             return unavailable_capabilities(guest=False)
         if isinstance(result, dict):
             payload: Any = result
+        elif callable(getattr(result, "model_dump", None)):
+            # fusion-executor >=0.2.31 returns a typed GuiCapabilities model
+            # (issue #82 per-action matrix); translate it instead of failing.
+            payload = result.model_dump()
         elif getattr(result, "ok", False):
             try:
                 payload = json.loads(result.node_tree)
