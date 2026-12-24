@@ -214,20 +214,34 @@ host-background task, guest AX or guest idempotency support is claimed.
 
 The seven-test live integration suite (`OSA_RUN_INTEGRATION=1`) passed 4
 consecutive runs (28/28) with `glm-5.3-flash` served through
-`fusion-gateway` (`FUSION_MLX_URL=http://127.0.0.1:11432/v1`). Covered: mlx
-health, visual grounding on a rendered frame, visual-track perception, SOM
-annotation, sensitive masking and Fast/Slow reasoning routing against a real
-model. A live fusion-executor UDS session was exercised read-only (real
-screenshots, tier-L3 observations, visual grounding, fail-closed capability
-reporting); a real click was correctly rejected by the executor's
-focused-app guard because host Accessibility reads return
-`kAXErrorCannotComplete` despite `AXIsProcessTrusted() == true` — a host TCC
-state, not an osagent defect. The freshly built fusion-browser daemon also
-passed authenticated UDS health, and a real `browser:` observation failed
-closed to the desktop track exactly as designed (missing viewport/capture
-dimensions, upstream #46). Live GUI AX actuation and VM guest readiness
-remain unexercised; this is not a full-GUI acceptance or a production
-readiness claim.
+`fusion-gateway` (`FUSION_MLX_URL=http://127.0.0.1:11432/v1`), and again
+7/7 after the upstream executor fix. Covered: mlx health, visual grounding
+on a rendered frame, visual-track perception, SOM annotation, sensitive
+masking and Fast/Slow reasoning routing against a real model. A live
+fusion-executor UDS session was exercised read-only (real screenshots,
+tier-L3 observations, visual grounding, fail-closed capability reporting).
+The executor-side `AXFocusedApplication` defect on macOS 26.5
+(`kAXErrorCannotComplete` despite `AXIsProcessTrusted() == true`) was
+diagnosed, filed upstream (fusion-executor#84) and fixed there in v0.2.32
+(NSWorkspace frontmost fallback); with that fix, live AX-tree inspection
+returns real hierarchies (57/57 nodes framed) and the C-13 focused-app
+guard was verified fail-closed in the wild against three non-allowed
+bundles. The freshly built fusion-browser daemon also passed authenticated
+UDS health, and a real `browser:` observation failed closed to the desktop
+track exactly as designed (missing viewport/capture dimensions, upstream
+#46). Verifying this round surfaced an in-repo wire-format gap, fixed here:
+executor `node_tree` emits `position`/`size` as split keys, the parser read
+only a merged `frame`, so real trees yielded zero framed nodes and the AX
+track silently degraded to visual-only. The real-click closed loop is
+deferred only by a focus race with active user sessions (frontmost app
+changing between `focus_app` and click), not by any code path. Live
+record→replay and VM guest readiness remain unexercised; this is not a
+full-GUI acceptance or a production readiness claim.
+
+Note for live runs on hosts with a system-wide HTTP proxy: set
+`NO_PROXY=127.0.0.1,localhost`. httpx honors the system proxy but not the
+macOS proxy exception list, which silently routes loopback gateway traffic
+through the proxy and surfaces as gateway `403 Model not allowed`.
 
 Programmatic:
 

@@ -192,14 +192,25 @@ guest 隔离不等于宿主后台执行，guest 内输入仍可能占用 guest �
 
 七项 live 集成用例（`OSA_RUN_INTEGRATION=1`）在 `glm-5.3-flash` 经
 `fusion-gateway`（`FUSION_MLX_URL=http://127.0.0.1:11432/v1`）下连续 4 轮全部通过
-（28/28）。覆盖：mlx 探活、渲染帧视觉 grounding、视觉轨感知、SOM 标注、敏感遮罩与
-快/慢推理路由。另以只读方式实测了真实 fusion-executor UDS 会话（真实截图、L3 观测、
-视觉定位、fail-closed 能力上报均正常）；真实点击被 executor 的 focused-app 守卫正确
-拒绝，因为宿主 Accessibility 读操作返回 `kAXErrorCannotComplete`（尽管
-`AXIsProcessTrusted()` 为 true）——这是宿主 TCC 状态问题，不是 osagent 缺陷。新构建的
-fusion-browser daemon 也通过了带认证的 UDS 探活，真实 `browser:` 观测按设计失败关闭并
-降级桌面（生产客户端缺 viewport/capture 尺寸，上游 #46）。真实 GUI AX 执行与 VM guest
-就绪仍未实测；这不是完整 GUI 验收，也不构成生产就绪声明。
+（28/28），上游 executor 修复后再次 7/7 通过。覆盖：mlx 探活、渲染帧视觉 grounding、
+视觉轨感知、SOM 标注、敏感遮罩与快/慢推理路由。另实测了真实 fusion-executor UDS
+会话（真实截图、L3 观测、视觉定位、fail-closed 能力上报均正常）。macOS 26.5 上
+executor 侧 `AXFocusedApplication` 缺陷（`kAXErrorCannotComplete`，尽管
+`AXIsProcessTrusted()` 为 true）已定位、提上游（fusion-executor#84）并在 v0.2.32
+修复（NSWorkspace frontmost fallback）；修复后 live AX 树观测返回真实层级
+（57/57 节点带 frame），C-13 focused-app 守卫在真实环境中对三个非白名单应用
+验证为 fail-closed。新构建的 fusion-browser daemon 也通过了带认证的 UDS 探活，
+真实 `browser:` 观测按设计失败关闭并降级桌面（生产客户端缺 viewport/capture
+尺寸，上游 #46）。本轮验收还暴露并修复了一个本仓接线缺口：executor `node_tree`
+把 `position`/`size` 拆成两个键输出，解析器只读合并的 `frame` 键，真实树全部
+无 frame、AX 轨静默降级为纯视觉——已修复并附 4 条 TDD 回归（离线 312 通过/7 跳过）。
+真实点击闭环仅因焦点竞态暂缓（用户正在使用机器，`focus_app` 与 click 之间前台
+应用被抢占），非代码路径问题。真实录制→回放与 VM guest 就绪仍未实测；这不是
+完整 GUI 验收，也不构成生产就绪声明。
+
+带系统级 HTTP 代理的宿主跑 live 时需设 `NO_PROXY=127.0.0.1,localhost`：
+httpx 读系统代理但不认 macOS 代理例外列表，回环网关流量会被推进代理，表现为
+网关 `403 Model not allowed`。
 
 编程式调用：
 
