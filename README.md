@@ -706,6 +706,8 @@ Hard-blocking gaps filed as issues (do not patch sibling repos here):
 - **B2 (client delivered)** — `fusion-browser` [#12](https://github.com/dahai80/fusion-browser/issues/12) is closed and the official `fusion-browser-client` is wired here. Remaining protocol blockers: [#45](https://github.com/dahai80/fusion-browser/issues/45) for Python scroll support and [#46](https://github.com/dahai80/fusion-browser/issues/46) for viewport/capture dimensions and explicit CSS-to-capture coordinate mapping. Without #46, live browser observations downgrade instead of fabricating L1 geometry.
 - **C1** — `fusion-code` [#217](https://github.com/dahai80/fusion-code/issues/217): stable visual-feedback protocol (osagent emits JSON; code consumes to auto-fix). Until then `code_debug` writes a local report + optional `--visual-feedback` CLI hook.
 - **AT1** — `fusion-autotest` [#11](https://github.com/dahai80/fusion-autotest/issues/11): single-requirement VLM assertion mode (today `vlm` asserts the full PRD; osagent parses `vlm_result.json` defects).
+- **E3** — `fusion-executor` [#87](https://github.com/dahai80/fusion-executor/issues/87): background write GuiActions (act inside an app without moving the host pointer or stealing focus). Live capability query reports `background_write=false` for all write-class actions; blocks background-mode production path (see `docs/fusion-osagent-freefall-skydive-1224.md`).
+- **AT2** — `fusion-autotest` [#71](https://github.com/dahai80/fusion-autotest/issues/71): VM guest helper capability expansion (guest AX tree read, horizontal scroll, `focus_app`, per-guest `scale_factor`). Caps VM-track quality at visual-only grounding.
 
 ## License
 
