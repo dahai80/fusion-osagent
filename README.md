@@ -217,9 +217,14 @@ consecutive runs (28/28) with `glm-5.3-flash` served through
 `fusion-gateway` (`FUSION_MLX_URL=http://127.0.0.1:11432/v1`). Covered: mlx
 health, visual grounding on a rendered frame, visual-track perception, SOM
 annotation, sensitive masking and Fast/Slow reasoning routing against a real
-model. Live GUI actuation (fusion-executor), live browser observation and VM
-guest readiness remain unexercised; this is not a full-GUI acceptance or a
-production readiness claim.
+model. A live fusion-executor UDS session was exercised read-only (real
+screenshots, tier-L3 observations, visual grounding, fail-closed capability
+reporting); a real click was correctly rejected by the executor's
+focused-app guard because host Accessibility reads return
+`kAXErrorCannotComplete` despite `AXIsProcessTrusted() == true` — a host TCC
+state, not an osagent defect. Live GUI actuation, live browser observation
+and VM guest readiness remain unexercised; this is not a full-GUI acceptance
+or a production readiness claim.
 
 Programmatic:
 

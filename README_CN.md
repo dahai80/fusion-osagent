@@ -193,8 +193,11 @@ guest 隔离不等于宿主后台执行，guest 内输入仍可能占用 guest �
 七项 live 集成用例（`OSA_RUN_INTEGRATION=1`）在 `glm-5.3-flash` 经
 `fusion-gateway`（`FUSION_MLX_URL=http://127.0.0.1:11432/v1`）下连续 4 轮全部通过
 （28/28）。覆盖：mlx 探活、渲染帧视觉 grounding、视觉轨感知、SOM 标注、敏感遮罩与
-快/慢推理路由。真实 GUI 执行（fusion-executor）、浏览器观测与 VM guest 就绪仍未实测；
-这不是完整 GUI 验收，也不构成生产就绪声明。
+快/慢推理路由。另以只读方式实测了真实 fusion-executor UDS 会话（真实截图、L3 观测、
+视觉定位、fail-closed 能力上报均正常）；真实点击被 executor 的 focused-app 守卫正确
+拒绝，因为宿主 Accessibility 读操作返回 `kAXErrorCannotComplete`（尽管
+`AXIsProcessTrusted()` 为 true）——这是宿主 TCC 状态问题，不是 osagent 缺陷。真实 GUI
+执行、浏览器观测与 VM guest 就绪仍未实测；这不是完整 GUI 验收，也不构成生产就绪声明。
 
 编程式调用：
 
