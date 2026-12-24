@@ -361,7 +361,13 @@ async def test_matrix_missing_new_fields_aggregate_false():
             return {
                 "schema_version": 1,
                 "actions": {
-                    "click": {"background_read": True, "background_write": False, "requires_focus": True, "guest_ax": False, "idempotency_support": False},
+                    "click": {
+                        "background_read": True,
+                        "background_write": False,
+                        "requires_focus": True,
+                        "guest_ax": False,
+                        "idempotency_support": False,
+                    },
                 },
             }
 
