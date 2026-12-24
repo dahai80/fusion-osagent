@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Harden the computer-use runtime after whole-branch review: reauthorize deadlines and approvals after fresh observation, require passing non-pixel business evidence for external commits, validate original replay targets, fail closed on unavailable replay assertions, preserve exact recovery identity and interrupted evidence, and redact durable business evidence. Preserve compatibility latency, explicit retry semantics and benchmark report integrity. Offline verification: 301 passed, 7 skipped; live acceptance remains blocked.
+- Real-model acceptance now passes through `fusion-gateway`: the seven-test live integration suite passed 4 consecutive runs (28/28) against `glm-5.3-flash`, covering health, visual grounding, visual-track perception, SOM, masking and Fast/Slow reasoning routing. Live GUI actuation, browser observation and VM readiness remain unexercised; no production or leadership claim.
 
 ### Added
 

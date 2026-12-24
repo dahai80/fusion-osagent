@@ -52,7 +52,7 @@ Replay validates its original target against a fresh observation instead of sile
 
 The final offline suite collected 308 tests: 301 passed and seven integration tests skipped. Stub results remain implementation checks rather than live acceptance.
 
-The authenticated real integration run collected seven tests: three passed and four failed. The loaded real VL model could not be exercised successfully because authenticated model and health requests returned `401 Unauthorized` with `Invalid API key`. This is an environment failure, not evidence of model success or model quality. The configured client credential did not match the running service, while the local service settings contained an empty API key. No service credential or configuration was changed to work around the failure.
+The authenticated real integration run initially collected seven tests with three passed and four failed (`401 Unauthorized` from the local fusion-mlx deployment). After routing inference through `fusion-gateway` on `127.0.0.1:11432` with the `glm-5.3-flash` model and its delegated client key, the same seven-test suite passed in four consecutive runs (28/28). The covered tracks are live health, visual grounding, visual-track perception, SOM annotation, sensitive masking and Fast/Slow reasoning routing against a real model. Live GUI actuation (fusion-executor UDS), live browser protocol observation and VM guest readiness remain unexercised.
 
 Real-model repeated suites, host GUI acceptance, production browser L1 observation and VM guest readiness remain incomplete. This branch is not released or deployed as a production computer-use runtime.
 

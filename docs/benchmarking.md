@@ -97,10 +97,9 @@ must never promote `FAIL`, `ERROR` or `TIMEOUT` to `PASS`. Pixel changes alone
 do not prove business success.
 
 The final offline verification collected 308 tests: 301 passed and seven
-integration tests skipped. A real integration run collected seven tests: three passed
-and four failed. Authenticated model and health calls returned
-`401 Unauthorized` / `Invalid API key`, so the loaded real model was not
-successfully exercised and no real-model repeated benchmark has passed. This
-is an environment blocker, not a model-quality result. See
+integration tests skipped. The real-model integration suite passed 4
+consecutive runs (28/28) against `glm-5.3-flash` routed through
+`fusion-gateway`; live GUI actuation, browser protocol observation and VM
+guest readiness remain unexercised, so no real-GUI benchmark has passed. See
 [the verification roadmap](computer-use-roadmap.md) for the remaining release
 gates.

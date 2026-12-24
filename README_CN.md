@@ -188,6 +188,14 @@ guest 隔离不等于宿主后台执行，guest 内输入仍可能占用 guest �
 但 helper 在 240 秒内未就绪。临时克隆已删除，`golden` 未启动、未修改。不声称真实
 宿主后台任务、guest AX 或 guest 幂等能力已验证。
 
+### 真实模型验收状态
+
+七项 live 集成用例（`OSA_RUN_INTEGRATION=1`）在 `glm-5.3-flash` 经
+`fusion-gateway`（`FUSION_MLX_URL=http://127.0.0.1:11432/v1`）下连续 4 轮全部通过
+（28/28）。覆盖：mlx 探活、渲染帧视觉 grounding、视觉轨感知、SOM 标注、敏感遮罩与
+快/慢推理路由。真实 GUI 执行（fusion-executor）、浏览器观测与 VM guest 就绪仍未实测；
+这不是完整 GUI 验收，也不构成生产就绪声明。
+
 编程式调用：
 
 ```python

@@ -210,6 +210,17 @@ guest booted but its helper did not become ready within 240 seconds. The
 temporary clone was removed and `golden` was not started or modified. No real
 host-background task, guest AX or guest idempotency support is claimed.
 
+### Real-model acceptance status
+
+The seven-test live integration suite (`OSA_RUN_INTEGRATION=1`) passed 4
+consecutive runs (28/28) with `glm-5.3-flash` served through
+`fusion-gateway` (`FUSION_MLX_URL=http://127.0.0.1:11432/v1`). Covered: mlx
+health, visual grounding on a rendered frame, visual-track perception, SOM
+annotation, sensitive masking and Fast/Slow reasoning routing against a real
+model. Live GUI actuation (fusion-executor), live browser observation and VM
+guest readiness remain unexercised; this is not a full-GUI acceptance or a
+production readiness claim.
+
 Programmatic:
 
 ```python
