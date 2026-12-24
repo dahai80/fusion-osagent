@@ -129,7 +129,14 @@ def parse(node_tree: str | None) -> AxNode | None:
 
 
 def _node_from_dict(d: dict) -> AxNode:
-    frame = d.get("frame") or d.get("position") or d.get("ax_frame")
+    frame = d.get("frame") or d.get("ax_frame")
+    if not frame:
+        # Executor wire format (fe-gui UiNode) carries position+size as two
+        # separate len-2 arrays; merge them into the [x, y, w, h] frame the
+        # parser contract expects. A bare len-2 position without size stays None.
+        pos, size = d.get("position"), d.get("size")
+        if pos and size and len(pos) == 2 and len(size) == 2:
+            frame = [pos[0], pos[1], size[0], size[1]]
     frame = [float(v) for v in frame] if frame and len(frame) >= 4 else None
     return AxNode(
         role=str(d.get("role") or "").lower(),
