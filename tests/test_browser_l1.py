@@ -257,3 +257,83 @@ async def test_url_postcondition_requires_structured_url_evidence():
         assert result.status.value == "PASSED"
     finally:
         await agent.close()
+
+
+@pytest.mark.asyncio
+async def test_browser_scroll_sends_scroll_delta_y_to_official_client():
+    from os_agent.adapters.browser import BrowserAdapter
+
+    adapter = BrowserAdapter(OsaConfig(browser_token="test-token"))
+    calls = []
+
+    class Client:
+        def create_session(self):
+            return "s1"
+
+        def scroll(self, session_id, payload_text=None, scroll_delta_y=None):
+            calls.append((session_id, payload_text, scroll_delta_y))
+            from fusion_browser_client import SessionInfo
+
+            return SessionInfo(sessionId="s1", url="https://example.com", title="Example")
+
+        def close(self):
+            pass
+
+    adapter._client = Client()
+    result = await adapter.scroll(delta_y=420.0)
+    assert result["ok"] is True
+    assert calls == [("s1", None, 420.0)]
+
+
+def _state_with_coordinate_space():
+    from fusion_browser_client import AXTreeNode, BBox, SessionInfo
+
+    return SessionInfo(
+        sessionId="s1",
+        url="https://example.com",
+        title="Example",
+        interactiveNodes=[AXTreeNode("e1", "link", "Search", bbox=BBox(20, 20, 100, 32))],
+        viewportWidth=1440,
+        viewportHeight=900,
+        screenshotWidth=2880,
+        screenshotHeight=1800,
+        deviceScaleFactor=2.0,
+        bboxCoordinateSpace="css_pixels",
+    )
+
+
+@pytest.mark.asyncio
+async def test_browser_screenshot_with_coordinate_space_evidence_binds_l1():
+    from os_agent.adapters.browser import _browser_screenshot
+
+    shot = _browser_screenshot(_state_with_coordinate_space())
+    assert shot.width == 2880
+    assert shot.height == 1800
+    assert shot.scale_factor == 2.0
+    assert shot.meta["coordinate_space_status"] == "css_pixels_verified"
+    assert shot.meta["bbox_coordinate_space"] == "css_pixels"
+    assert shot.meta["viewport_width"] == 1440
+    assert shot.meta["viewport_height"] == 900
+    assert shot.meta["screenshot_width"] == 2880
+    assert shot.meta["screenshot_height"] == 1800
+    assert shot.meta["device_scale_factor"] == 2.0
+
+
+@pytest.mark.asyncio
+async def test_browser_l1_selected_when_coordinate_space_verified():
+    from os_agent.adapters.browser import _browser_screenshot
+
+    agent = DesktopAgent(OsaConfig(stub_mode=True))
+    state = _state_with_coordinate_space()
+
+    async def verified():
+        return _browser_screenshot(state)
+
+    agent.browser.screenshot = verified
+    try:
+        observation = await agent.observe(task_id="browser:example")
+        assert observation.driver_id == "browser"
+        assert observation.tier is Tier.L1
+        assert agent.metrics.snapshot()["counters"].get("perception.browser_downgrade", 0) == 0
+    finally:
+        await agent.close()

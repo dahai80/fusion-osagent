@@ -390,9 +390,20 @@ async def test_read_success_does_not_require_second_capture():
 
 
 @pytest.mark.asyncio
-async def test_browser_scroll_contract_absence_fails_closed():
+async def test_browser_scroll_old_client_fails_closed():
     adapter = BrowserAdapter(OsaConfig())
+
+    class OldClient:
+        def create_session(self):
+            return "s1"
+
+        def scroll(self, session_id, payload_text=None):
+            raise TypeError("scroll() got an unexpected keyword argument 'scroll_delta_y'")
+
+        def close(self):
+            pass
+
+    adapter._client = OldClient()
     result = await adapter.scroll(300)
     assert result["ok"] is False
     assert result["error_code"] == "ERR_UNSUPPORTED_BROWSER_ACTION"
-    assert adapter._client is None

@@ -40,11 +40,49 @@ def _node_dict(node: Any) -> dict[str, Any]:
 def _browser_screenshot(state: SessionInfo) -> Screenshot:
     document, elements = project_browser_nodes([_node_dict(node) for node in state.interactiveNodes])
     document.update({"url": state.url, "title": state.title, "ax_tree_markdown": state.axTreeMarkdown})
+    # fusion-browser#46: the engine reports the bbox coordinate space plus viewport /
+    # screenshot dimensions. Bind L1 geometry only when the full evidence set is present;
+    # otherwise keep the honest downgrade marker (old engines, error responses).
+    dims_ok = all(
+        isinstance(getattr(state, name, None), int) and getattr(state, name) > 0
+        for name in ("viewportWidth", "viewportHeight", "screenshotWidth", "screenshotHeight")
+    )
+    dsf = getattr(state, "deviceScaleFactor", None)
+    verified = (
+        getattr(state, "bboxCoordinateSpace", None) == "css_pixels"
+        and dims_ok
+        and isinstance(dsf, (int, float))
+        and not isinstance(dsf, bool)
+        and dsf > 0
+    )
+    if verified:
+        meta_status = "css_pixels_verified"
+        width, height = state.screenshotWidth, state.screenshotHeight
+        scale_factor = float(dsf)
+        evidence = {
+            "bbox_coordinate_space": state.bboxCoordinateSpace,
+            "viewport_width": state.viewportWidth,
+            "viewport_height": state.viewportHeight,
+            "screenshot_width": state.screenshotWidth,
+            "screenshot_height": state.screenshotHeight,
+            "device_scale_factor": float(dsf),
+        }
+    else:
+        meta_status = "protocol_dimensions_required"
+        width, height, scale_factor = None, None, 1.0
+        evidence = {}
+    log.info(
+        "browser screenshot coordinate_space=%s width=%s height=%s scale=%s",
+        meta_status,
+        width,
+        height,
+        scale_factor,
+    )
     return Screenshot(
         png_b64=base64.b64encode(state.screenshotPng).decode() if state.screenshotPng else None,
-        width=None,
-        height=None,
-        scale_factor=1.0,
+        width=width,
+        height=height,
+        scale_factor=scale_factor,
         node_tree=json.dumps(document, ensure_ascii=False, separators=(",", ":")),
         meta={
             "driver_id": "browser",
@@ -52,7 +90,8 @@ def _browser_screenshot(state: SessionInfo) -> Screenshot:
             "app_id": "fusion-browser",
             "window_id": state.sessionId,
             "elements": elements,
-            "coordinate_space_status": "protocol_dimensions_required",
+            "coordinate_space_status": meta_status,
+            **evidence,
         },
     )
 
@@ -113,8 +152,18 @@ class BrowserAdapter:
         return {"ok": True, "url": state.url}
 
     async def scroll(self, delta_y: float = 300.0) -> dict:
-        log.error("browser scroll blocked: official client lacks scroll_delta_y; upstream fusion-browser#45")
-        return {"ok": False, "error_code": "ERR_UNSUPPORTED_BROWSER_ACTION", "error": "scroll contract unavailable"}
+        # fusion-browser#45/#48: the official client takes an explicit vertical scroll
+        # delta (wire key scroll_delta_y). A client older than the contract has no such
+        # parameter and raises TypeError — fail closed rather than crash.
+        try:
+            state = await self._call("scroll", scroll_delta_y=float(delta_y))
+        except TypeError:
+            log.error("browser scroll unavailable: installed official client lacks scroll_delta_y; upgrade fusion-browser-client")
+            return {"ok": False, "error_code": "ERR_UNSUPPORTED_BROWSER_ACTION", "error": "scroll contract unavailable"}
+        if isinstance(state, dict):
+            return state
+        log.info("browser scroll succeeded delta_y=%s", delta_y)
+        return {"ok": True, "url": state.url}
 
     async def navigate(self, url: str) -> dict:
         state = await self._call("navigate", url=url)
