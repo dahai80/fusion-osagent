@@ -158,7 +158,9 @@ class BrowserAdapter:
         try:
             state = await self._call("scroll", scroll_delta_y=float(delta_y))
         except TypeError:
-            log.error("browser scroll unavailable: installed official client lacks scroll_delta_y; upgrade fusion-browser-client")
+            log.error(
+                "browser scroll unavailable: installed official client lacks scroll_delta_y; upgrade fusion-browser-client"
+            )
             return {"ok": False, "error_code": "ERR_UNSUPPORTED_BROWSER_ACTION", "error": "scroll contract unavailable"}
         if isinstance(state, dict):
             return state

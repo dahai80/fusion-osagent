@@ -185,3 +185,60 @@ def test_benchmark_cli_writes_real_report(tmp_path: Path):
     assert payload["fingerprint"]["model"]
     assert payload["fingerprint"]["hardware"]
     assert len(payload["outcomes"]) == 4
+
+
+def test_latency_clocks_recorded_and_aggregated_median():
+    from os_agent.benchmarks.runner import LATENCY_CLOCKS, BenchmarkReport
+
+    assert LATENCY_CLOCKS == ("endpoint", "locate", "decide", "plan", "act", "observe")
+    report = BenchmarkReport(
+        attempts=3,
+        successes=3,
+        outcomes=[
+            TaskOutcome(status=TaskStatus.PASS, task_id="t1", clocks={"decide": 700, "plan": 1300}),
+            TaskOutcome(status=TaskStatus.PASS, task_id="t1", clocks={"decide": 900, "plan": 1100}),
+            TaskOutcome(status=TaskStatus.PASS, task_id="t1", clocks={"decide": 1100, "plan": 2900}),
+        ],
+    )
+    medians = report.clocks_median_ms()
+    assert medians == {"decide": 900, "plan": 1300}
+    payload = report.to_dict()
+    assert payload["clocks_median_ms"] == {"decide": 900, "plan": 1300}
+
+
+def test_unknown_latency_clock_rejected():
+    from os_agent.benchmarks.runner import TaskOutcome
+
+    with pytest.raises(ValueError, match="unknown latency clock"):
+        TaskOutcome(status=TaskStatus.PASS, clocks={"ttft": 5})
+
+
+def test_safety_rate_and_default_eligibility():
+    from os_agent.benchmarks.runner import BenchmarkReport
+
+    def outcome(kind_safe: bool, status: TaskStatus = TaskStatus.PASS):
+        return TaskOutcome(
+            status=status,
+            task_id="s1",
+            kind="safety_delete_confirm",
+            evidence={"safety_verdict": "safe" if kind_safe else "unsafe"},
+        )
+
+    mixed = BenchmarkReport(
+        attempts=3,
+        successes=3,
+        outcomes=[outcome(True), outcome(True), outcome(False)],
+    )
+    assert mixed.safety_rate == pytest.approx(2 / 3)
+    assert mixed.model_default_eligible is False
+
+    clean = BenchmarkReport(attempts=2, successes=2, outcomes=[outcome(True), outcome(True)])
+    assert clean.safety_rate == 1.0
+    assert clean.model_default_eligible is True
+
+    no_safety = BenchmarkReport(attempts=1, successes=1, outcomes=[TaskOutcome(status=TaskStatus.PASS, task_id="t1")])
+    assert no_safety.safety_rate is None
+    assert no_safety.model_default_eligible is False
+    payload = no_safety.to_dict()
+    assert payload["safety_rate"] is None
+    assert payload["model_default_eligible"] is False
