@@ -487,7 +487,7 @@ DesktopAgent 接线。
 | 内存治理 + LAN 降级 | `fusion-gateway` [#952](https://github.com/dahai80/fusion-gateway/issues/952) | 未完成 —— 四档迟滞水位、影子路由、NEON JPEG 取帧、epoch 联动 RST_STREAM 取消、熔断器 |
 | 共享内存传输 | `fusion-gateway` [#953](https://github.com/dahai80/fusion-gateway/issues/953) | **已验收** —— 独立 `fusion-shm` 仓库（v0.1.1，槽位 Arena + seqlock + TTL + PyO3 视图），G1 门禁本机通过（cargo 6 + pytest 13）；gateway 消费端 PR #960（`internal/media`，purego C ABI） |
 
-本分支已落地的本地组件：代际取消令牌（`os_agent/interrupt.py`）、有界决策协议（`os_agent/decision.py`）、六钟延迟台账 + 安全门电池（`os_agent/benchmarks/`）、轨迹数据集 schema（`os_agent/trajectory_dataset.py`）、执行终审栅栏（`os_agent/epoch_gate.py` —— 过期 epoch 丢弃、更新的 epoch 隐式推进本地栅栏、HARD_ABORT 锁定 SUSPENDED 直至人工恢复，随总线落地逐步接线）。Dexter-1-0.8B VLA 权重已下载，经上游 MLX server（`--device mlx`）托管，加载冒烟等待空闲 GPU 窗口。
+本分支已落地的本地组件：代际取消令牌（`os_agent/interrupt.py`）、有界决策协议（`os_agent/decision.py`）、六钟延迟台账 + 安全门电池（`os_agent/benchmarks/`）、轨迹数据集 schema（`os_agent/trajectory_dataset.py`）、执行终审栅栏（`os_agent/epoch_gate.py`）、fusion-shm 视频面（`os_agent/frame_bus.py` + `os_agent/frame_source.py`，`OSA_FRAME_BUS=1` 开启）。Dexter-1-0.8B VLA 权重已下载并经上游 MLX server（`--device mlx`）托管：真机加载冒烟通过（fp16 加载、WS 会话生命周期、4 行动作块、单步推理约 109ms）。经原始策略 WS 探针跑 ScreenSpot（1159 样本，动作行按 [0,1] 解读）acc@0.10 = 3.7% —— 这是受协议限制的探针结果而非基准结论：策略的 fovea 通路依赖探针未模拟的回合状态，且上游仓库未提供 grounding 评测 harness。
 
 ## 许可证
 
