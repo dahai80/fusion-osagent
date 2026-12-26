@@ -466,11 +466,11 @@ API key 解析不再落在本仓。`OsaConfig.fusion_mlx_api_key` 改为一行�
 | 反馈 | `fusion-executor` [#95](https://github.com/dahai80/fusion-executor/issues/95) | **已验收** —— helper 子进程 Overlay 渲染正常，不抢焦点，sharing state 0，clear_all() 同步销毁 |
 | 语音 | `fusion-speech` [#16](https://github.com/dahai80/fusion-speech/issues/16) | **已验收** —— asr_partial + u64 epoch 标记 + played_ms/played_char_offset 对账（9/9 测试） |
 | 推理 | `fusion-mlx` [#2101](https://github.com/dahai80/fusion-mlx/issues/2101) | 部分 —— 缺口 1+3 已由既有能力覆盖（token-prefix cache、`priority` 字段，见 #1705/#1748）；缺口 2 原地转向 epoch 取消在 PR [#2110](https://github.com/dahai80/fusion-mlx/pull/2110) |
-| 编排 | `fusion-supervisor` [#238](https://github.com/dahai80/fusion-supervisor/issues/238) | 未完成 —— 全双工 Worker DAG 暂以手工方式启动 |
+| 编排 | `fusion-supervisor` [#238](https://github.com/dahai80/fusion-supervisor/issues/238) | **已验收** —— 随 v0.1.110（PR #239）落地：`[[workers]]` DAG、body 级就绪探针、RECYCLE_EXIT、防孤儿、内存租约；worker e2e 本机复跑 4/4 |
 | 控制面 | `fusion-gateway` [#946](https://github.com/dahai80/fusion-gateway/issues/946) | **已验收** —— eventbus 随 gateway PR #947 落地（6/6 go 测试，15ms HARD_ABORT 预算，APPEND/乱序 STEER 回放场景） |
 | 中断分类器 | `fusion-gateway` [#951](https://github.com/dahai80/fusion-gateway/issues/951) | 未完成 —— L0 回声门控、L1 带护栏快规则、L2 约束解码路由、L3 仲裁去重（为 #946 总线供信号） |
 | 内存治理 + LAN 降级 | `fusion-gateway` [#952](https://github.com/dahai80/fusion-gateway/issues/952) | 未完成 —— 四档迟滞水位、影子路由、NEON JPEG 取帧、epoch 联动 RST_STREAM 取消、熔断器 |
-| 共享内存传输 | `fusion-gateway` [#953](https://github.com/dahai80/fusion-gateway/issues/953) | 未完成 —— 匿名槽位 Arena 环形缓冲（Rust rlib + PyO3）、SCM_RIGHTS、seqlock 防撕裂；Phase-1 门禁 G1 |
+| 共享内存传输 | `fusion-gateway` [#953](https://github.com/dahai80/fusion-gateway/issues/953) | **已验收** —— 独立 `fusion-shm` 仓库（v0.1.1，槽位 Arena + seqlock + TTL + PyO3 视图），G1 门禁本机通过（cargo 6 + pytest 13）；gateway 消费端 PR #960（`internal/media`，purego C ABI） |
 
 本分支已落地的本地组件：代际取消令牌（`os_agent/interrupt.py`）、有界决策协议（`os_agent/decision.py`）、六钟延迟台账 + 安全门电池（`os_agent/benchmarks/`）、轨迹数据集 schema（`os_agent/trajectory_dataset.py`）、执行终审栅栏（`os_agent/epoch_gate.py` —— 过期 epoch 丢弃、更新的 epoch 隐式推进本地栅栏、HARD_ABORT 锁定 SUSPENDED 直至人工恢复，随总线落地逐步接线）。Dexter-1-0.8B VLA 权重已下载，经上游 MLX server（`--device mlx`）托管，加载冒烟等待空闲 GPU 窗口。
 
