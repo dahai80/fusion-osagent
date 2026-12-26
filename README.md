@@ -722,8 +722,11 @@ From `architecture/osagent-dual-1226.md`: replicate Skydive-grade duplex interac
 | Inference | `fusion-mlx` [#2101](https://github.com/dahai80/fusion-mlx/issues/2101) | Partial — gaps 1+3 already served (token-prefix cache, `priority` field via #1705/#1748); gap 2 steer-in-place epoch cancellation in PR [#2110](https://github.com/dahai80/fusion-mlx/pull/2110) |
 | Orchestration | `fusion-supervisor` [#238](https://github.com/dahai80/fusion-supervisor/issues/238) | Open — duplex worker DAG bring-up runs manually for now |
 | Control plane | `fusion-gateway` [#946](https://github.com/dahai80/fusion-gateway/issues/946) | **Accepted** — eventbus landed in gateway PR #947 (6/6 go tests, 15 ms HARD_ABORT budget, JSONL replay of the APPEND/out-of-order-STEER scenario) |
+| Interrupt classifier | `fusion-gateway` [#951](https://github.com/dahai80/fusion-gateway/issues/951) | Open — L0 echo gate, L1 guarded fast rules, L2 constrained router, L3 arbiter dedup (feeds the #946 bus) |
+| Memory governor + LAN offload | `fusion-gateway` [#952](https://github.com/dahai80/fusion-gateway/issues/952) | Open — four-tier hysteresis, shadow routing, NEON JPEG ingest, epoch-linked RST_STREAM abort, circuit breaker |
+| Shared-memory transport | `fusion-gateway` [#953](https://github.com/dahai80/fusion-gateway/issues/953) | Open — anonymous slot-arena ring buffer (Rust rlib + PyO3), SCM_RIGHTS, seqlock tear protection; Phase-1 gate G1 |
 
-Local pieces already landed on this branch: generation-based cancel tokens (`os_agent/interrupt.py`), bounded decision protocol (`os_agent/decision.py`), six-clock latency ledger + safety battery (`os_agent/benchmarks/`), trajectory dataset schema (`os_agent/trajectory_dataset.py`). Dexter-1-0.8B VLA weights are downloaded and hosted via the upstream MLX server (`--device mlx`); load smoke test awaits a free GPU window.
+Local pieces already landed on this branch: generation-based cancel tokens (`os_agent/interrupt.py`), bounded decision protocol (`os_agent/decision.py`), six-clock latency ledger + safety battery (`os_agent/benchmarks/`), trajectory dataset schema (`os_agent/trajectory_dataset.py`), and the execution final fence (`os_agent/epoch_gate.py` — stale epochs dropped, newer epochs implicitly advance the local fence, HARD_ABORT latches SUSPENDED until manual resume, wired to the gateway bus as adoption proceeds). Dexter-1-0.8B VLA weights are downloaded and hosted via the upstream MLX server (`--device mlx`); load smoke test awaits a free GPU window.
 
 ## License
 
