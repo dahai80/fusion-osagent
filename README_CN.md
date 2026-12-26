@@ -452,6 +452,24 @@ API key 解析不再落在本仓。`OsaConfig.fusion_mlx_api_key` 改为一行�
 - **B2（客户端已交付）** —— `fusion-browser` [#12](https://github.com/dahai80/fusion-browser/issues/12) 已关闭，官方 `fusion-browser-client` 已接线。剩余协议阻塞：[#45](https://github.com/dahai80/fusion-browser/issues/45) 缺少 Python 滚动支持；[#46](https://github.com/dahai80/fusion-browser/issues/46) 缺少 viewport/capture 尺寸与明确的 CSS 页面坐标到截图坐标映射。#46 完成前，真实浏览器观测会降级，不伪造 L1 几何。
 - **C1** —— `fusion-code` [#217](https://github.com/dahai80/fusion-code/issues/217)：稳定的视觉回喂协议（osagent 发 JSON，code 消费自动修复）。在此之前 `code_debug` 写本地报告 + 可选 `--visual-feedback` CLI 钩子。
 - **AT1** —— `fusion-autotest` [#11](https://github.com/dahai80/fusion-autotest/issues/11)：单需求 VLM 断言模式（当前 `vlm` 断言整份 PRD；osagent 解析 `vlm_result.json` 缺陷）。
+- **E3（已关闭）** —— `fusion-executor` [#87](https://github.com/dahai80/fusion-executor/issues/87)：后台写入 GuiAction（不移动宿主指针、不抢焦点）。PR #88（v0.2.34，pid 定向 click/type_text/key_press）+ C-13 pid 路径 NSRunningApplication 回退（PR #90，v0.2.35）已在本仓实机验收：bundle allowlist 开启下对非前台 TextEdit 后台输入成功，AX 回读校验通过，前台应用不变。
+- **AT2** —— `fusion-autotest` [#71](https://github.com/dahai80/fusion-autotest/issues/71)：VM guest helper 能力扩展（guest AX 树读取、横向滚动、`focus_app`、per-guest `scale_factor`）。在扩展前 VM 轨道只能是纯视觉定位。
+
+### 全双工路线图依赖（2026-12-26 提交）
+
+源自 `architecture/osagent-dual-1226.md`：在半双工开源模型上，以系统级解耦（感知 / 控制 / 推理 / 反馈四平面）复刻 Skydive 级全双工体验。以下均不阻塞离线测试，各自落地后在本仓接线。
+
+| 平面 | Issue | 本仓需要的契约 |
+| --- | --- | --- |
+| 感知 | `fusion-executor` [#93](https://github.com/dahai80/fusion-executor/issues/93) | ScreenCaptureKit 连续帧流（1× 逻辑点坐标），脏区增量门控，零自捕获 |
+| 人工优先打断 | `fusion-executor` [#94](https://github.com/dahai80/fusion-executor/issues/94) | CGEventTap 物理鼠标位移 / 双击 Esc 监听，15ms 内本地置位 SUSPENDED |
+| 反馈 | `fusion-executor` [#95](https://github.com/dahai80/fusion-executor/issues/95) | 不抢焦点的透明 Overlay（高亮框 / 高危确认 / 状态气泡），捕获中自排除 |
+| 语音 | `fusion-speech` [#16](https://github.com/dahai80/fusion-speech/issues/16) | 流式 ASR 中间假设、epoch 事件标记、TTS 已播报偏移对账 |
+| 推理 | `fusion-mlx` [#2101](https://github.com/dahai80/fusion-mlx/issues/2101) | 显式视觉 Prefill KV 句柄、decode 步间 epoch 取消、优先级队列 |
+| 编排 | `fusion-supervisor` [#238](https://github.com/dahai80/fusion-supervisor/issues/238) | 全双工 Worker 启动 DAG、防孤儿、RECYCLE_EXIT、分进程内存硬租约 |
+| 控制面 | `fusion-gateway` [#946](https://github.com/dahai80/fusion-gateway/issues/946) | epoch/rev/seq 事件总线、IGNORE/APPEND/STEER/HARD_ABORT、JSONL 确定性回放 |
+
+本分支已落地的本地组件：代际取消令牌（`os_agent/interrupt.py`）、有界决策协议（`os_agent/decision.py`）、六钟延迟台账 + 安全门电池（`os_agent/benchmarks/`）、轨迹数据集 schema（`os_agent/trajectory_dataset.py`）。Dexter-1-0.8B VLA 权重已下载，经上游 MLX server（`--device mlx`）托管，加载冒烟等待空闲 GPU 窗口。
 
 ## 许可证
 

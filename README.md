@@ -709,6 +709,22 @@ Hard-blocking gaps filed as issues (do not patch sibling repos here):
 - **E3 (closed)** — `fusion-executor` [#87](https://github.com/dahai80/fusion-executor/issues/87): background write GuiActions (act inside an app without moving the host pointer or stealing focus). Fixed by PR #88 (v0.2.34, click/type_text/key_press pid-targeted) plus the C-13 pid-path NSRunningApplication fallback (PR #90, v0.2.35). Verified end-to-end here with the bundle allowlist ENABLED: pid-targeted `type_text` into non-frontmost TextEdit succeeds, content AX-verified, frontmost unchanged.
 - **AT2** — `fusion-autotest` [#71](https://github.com/dahai80/fusion-autotest/issues/71): VM guest helper capability expansion (guest AX tree read, horizontal scroll, `focus_app`, per-guest `scale_factor`). Caps VM-track quality at visual-only grounding.
 
+### Full-duplex roadmap dependencies (filed 2026-12-26)
+
+From `architecture/osagent-dual-1226.md`: replicate Skydive-grade duplex interaction with half-duplex open models via system-level decoupling (perception / control / inference / feedback planes). None of these block the offline suite; each is adopted here as it lands.
+
+| Plane | Issue | Contract needed here |
+| --- | --- | --- |
+| Perception | `fusion-executor` [#93](https://github.com/dahai80/fusion-executor/issues/93) | ScreenCaptureKit continuous 1×-logical-point frames with dirty-ROI gating and zero self-capture |
+| Human-first abort | `fusion-executor` [#94](https://github.com/dahai80/fusion-executor/issues/94) | CGEventTap physical-mouse/double-Esc listener latching local SUSPENDED within 15 ms |
+| Feedback | `fusion-executor` [#95](https://github.com/dahai80/fusion-executor/issues/95) | Non-focus-stealing overlay (highlight / AWAITING_CONFIRM / status), excluded from capture |
+| Voice | `fusion-speech` [#16](https://github.com/dahai80/fusion-speech/issues/16) | Partial ASR hypotheses, epoch-tagged events, TTS played-offset reconciliation |
+| Inference | `fusion-mlx` [#2101](https://github.com/dahai80/fusion-mlx/issues/2101) | Explicit vision-prefill KV handles, epoch cancellation between decode steps, priority lanes |
+| Orchestration | `fusion-supervisor` [#238](https://github.com/dahai80/fusion-supervisor/issues/238) | Duplex worker DAG, orphan prevention, RECYCLE_EXIT, per-worker memory leases |
+| Control plane | `fusion-gateway` [#946](https://github.com/dahai80/fusion-gateway/issues/946) | Epoch/rev/seq event bus, IGNORE/APPEND/STEER/HARD_ABORT, JSONL deterministic replay |
+
+Local pieces already landed on this branch: generation-based cancel tokens (`os_agent/interrupt.py`), bounded decision protocol (`os_agent/decision.py`), six-clock latency ledger + safety battery (`os_agent/benchmarks/`), trajectory dataset schema (`os_agent/trajectory_dataset.py`). Dexter-1-0.8B VLA weights are downloaded and hosted via the upstream MLX server (`--device mlx`); load smoke test awaits a free GPU window.
+
 ## License
 
 Part of the Fusion local-first Apple Silicon ecosystem. See repository root.
