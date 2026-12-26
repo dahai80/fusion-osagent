@@ -134,6 +134,13 @@ class OsaConfig:
     sandbox_mode: str = field(default_factory=lambda: os.environ.get("OSA_SANDBOX_MODE", "host"))
     vm_name: str = field(default_factory=lambda: os.environ.get("OSA_VM_NAME", "golden"))
 
+    # Video-plane transport over the fusion-shm slot arena (gateway#953).
+    # Off by default until the executor SCK frame source is wired end-to-end;
+    # callers must degrade to the legacy UDS/base64 path when unavailable.
+    frame_bus_enabled: bool = field(default_factory=lambda: os.environ.get("OSA_FRAME_BUS", "0") == "1")
+    frame_bus_slots: int = field(default_factory=lambda: int(os.environ.get("OSA_FRAME_BUS_SLOTS", "32")))
+    frame_bus_stride: int = field(default_factory=lambda: int(os.environ.get("OSA_FRAME_BUS_STRIDE", str(8 * 1024 * 1024))))
+
     def __post_init__(self) -> None:
         # P1 fix: clamp/validate env-driven knobs so a misconfigured negative
         # value cannot silently invert behavior (e.g. breaker_failure_threshold
