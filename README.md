@@ -713,15 +713,15 @@ Hard-blocking gaps filed as issues (do not patch sibling repos here):
 
 From `architecture/osagent-dual-1226.md`: replicate Skydive-grade duplex interaction with half-duplex open models via system-level decoupling (perception / control / inference / feedback planes). None of these block the offline suite; each is adopted here as it lands.
 
-| Plane | Issue | Contract needed here |
+| Plane | Issue | Status |
 | --- | --- | --- |
-| Perception | `fusion-executor` [#93](https://github.com/dahai80/fusion-executor/issues/93) | ScreenCaptureKit continuous 1×-logical-point frames with dirty-ROI gating and zero self-capture |
-| Human-first abort | `fusion-executor` [#94](https://github.com/dahai80/fusion-executor/issues/94) | CGEventTap physical-mouse/double-Esc listener latching local SUSPENDED within 15 ms |
-| Feedback | `fusion-executor` [#95](https://github.com/dahai80/fusion-executor/issues/95) | Non-focus-stealing overlay (highlight / AWAITING_CONFIRM / status), excluded from capture |
-| Voice | `fusion-speech` [#16](https://github.com/dahai80/fusion-speech/issues/16) | Partial ASR hypotheses, epoch-tagged events, TTS played-offset reconciliation |
-| Inference | `fusion-mlx` [#2101](https://github.com/dahai80/fusion-mlx/issues/2101) | Explicit vision-prefill KV handles, epoch cancellation between decode steps, priority lanes |
-| Orchestration | `fusion-supervisor` [#238](https://github.com/dahai80/fusion-supervisor/issues/238) | Duplex worker DAG, orphan prevention, RECYCLE_EXIT, per-worker memory leases |
-| Control plane | `fusion-gateway` [#946](https://github.com/dahai80/fusion-gateway/issues/946) | Epoch/rev/seq event bus, IGNORE/APPEND/STEER/HARD_ABORT, JSONL deterministic replay |
+| Perception | `fusion-executor` [#93](https://github.com/dahai80/fusion-executor/issues/93) | **Accepted** — SCK stream live-verified (real frames, dirty-ROI gating, 1× logical points); zero self-capture closed loop with #95 (0 overlay pixels in captured frames) |
+| Human-first abort | `fusion-executor` [#94](https://github.com/dahai80/fusion-executor/issues/94) | **Accepted** — real CGEventTap latches double-Esc / 30px displacement, own-pid excluded, explicit resume() only |
+| Feedback | `fusion-executor` [#95](https://github.com/dahai80/fusion-executor/issues/95) | **Accepted** — helper-subprocess overlays render, no focus steal, sharing state 0, clear_all() synchronous |
+| Voice | `fusion-speech` [#16](https://github.com/dahai80/fusion-speech/issues/16) | **Accepted** — asr_partial + u64 epoch tagging + played_ms/played_char_offset reconciliation (9/9 tests) |
+| Inference | `fusion-mlx` [#2101](https://github.com/dahai80/fusion-mlx/issues/2101) | Partial — gaps 1+3 already served (token-prefix cache, `priority` field via #1705/#1748); gap 2 steer-in-place epoch cancellation in PR [#2110](https://github.com/dahai80/fusion-mlx/pull/2110) |
+| Orchestration | `fusion-supervisor` [#238](https://github.com/dahai80/fusion-supervisor/issues/238) | Open — duplex worker DAG bring-up runs manually for now |
+| Control plane | `fusion-gateway` [#946](https://github.com/dahai80/fusion-gateway/issues/946) | **Accepted** — eventbus landed in gateway PR #947 (6/6 go tests, 15 ms HARD_ABORT budget, JSONL replay of the APPEND/out-of-order-STEER scenario) |
 
 Local pieces already landed on this branch: generation-based cancel tokens (`os_agent/interrupt.py`), bounded decision protocol (`os_agent/decision.py`), six-clock latency ledger + safety battery (`os_agent/benchmarks/`), trajectory dataset schema (`os_agent/trajectory_dataset.py`). Dexter-1-0.8B VLA weights are downloaded and hosted via the upstream MLX server (`--device mlx`); load smoke test awaits a free GPU window.
 

@@ -459,15 +459,15 @@ API key 解析不再落在本仓。`OsaConfig.fusion_mlx_api_key` 改为一行�
 
 源自 `architecture/osagent-dual-1226.md`：在半双工开源模型上，以系统级解耦（感知 / 控制 / 推理 / 反馈四平面）复刻 Skydive 级全双工体验。以下均不阻塞离线测试，各自落地后在本仓接线。
 
-| 平面 | Issue | 本仓需要的契约 |
+| 平面 | Issue | 状态 |
 | --- | --- | --- |
-| 感知 | `fusion-executor` [#93](https://github.com/dahai80/fusion-executor/issues/93) | ScreenCaptureKit 连续帧流（1× 逻辑点坐标），脏区增量门控，零自捕获 |
-| 人工优先打断 | `fusion-executor` [#94](https://github.com/dahai80/fusion-executor/issues/94) | CGEventTap 物理鼠标位移 / 双击 Esc 监听，15ms 内本地置位 SUSPENDED |
-| 反馈 | `fusion-executor` [#95](https://github.com/dahai80/fusion-executor/issues/95) | 不抢焦点的透明 Overlay（高亮框 / 高危确认 / 状态气泡），捕获中自排除 |
-| 语音 | `fusion-speech` [#16](https://github.com/dahai80/fusion-speech/issues/16) | 流式 ASR 中间假设、epoch 事件标记、TTS 已播报偏移对账 |
-| 推理 | `fusion-mlx` [#2101](https://github.com/dahai80/fusion-mlx/issues/2101) | 显式视觉 Prefill KV 句柄、decode 步间 epoch 取消、优先级队列 |
-| 编排 | `fusion-supervisor` [#238](https://github.com/dahai80/fusion-supervisor/issues/238) | 全双工 Worker 启动 DAG、防孤儿、RECYCLE_EXIT、分进程内存硬租约 |
-| 控制面 | `fusion-gateway` [#946](https://github.com/dahai80/fusion-gateway/issues/946) | epoch/rev/seq 事件总线、IGNORE/APPEND/STEER/HARD_ABORT、JSONL 确定性回放 |
+| 感知 | `fusion-executor` [#93](https://github.com/dahai80/fusion-executor/issues/93) | **已验收** —— SCK 连续帧实机验证（真实帧 + 脏区门控 + 1× 逻辑点）；与 #95 联动零自捕获闭环（捕获帧中 overlay 像素为 0） |
+| 人工优先打断 | `fusion-executor` [#94](https://github.com/dahai80/fusion-executor/issues/94) | **已验收** —— 真实 CGEventTap 锁存双击 Esc / 30px 位移，本进程事件排除，仅显式 resume() 解除 |
+| 反馈 | `fusion-executor` [#95](https://github.com/dahai80/fusion-executor/issues/95) | **已验收** —— helper 子进程 Overlay 渲染正常，不抢焦点，sharing state 0，clear_all() 同步销毁 |
+| 语音 | `fusion-speech` [#16](https://github.com/dahai80/fusion-speech/issues/16) | **已验收** —— asr_partial + u64 epoch 标记 + played_ms/played_char_offset 对账（9/9 测试） |
+| 推理 | `fusion-mlx` [#2101](https://github.com/dahai80/fusion-mlx/issues/2101) | 部分 —— 缺口 1+3 已由既有能力覆盖（token-prefix cache、`priority` 字段，见 #1705/#1748）；缺口 2 原地转向 epoch 取消在 PR [#2110](https://github.com/dahai80/fusion-mlx/pull/2110) |
+| 编排 | `fusion-supervisor` [#238](https://github.com/dahai80/fusion-supervisor/issues/238) | 未完成 —— 全双工 Worker DAG 暂以手工方式启动 |
+| 控制面 | `fusion-gateway` [#946](https://github.com/dahai80/fusion-gateway/issues/946) | **已验收** —— eventbus 随 gateway PR #947 落地（6/6 go 测试，15ms HARD_ABORT 预算，APPEND/乱序 STEER 回放场景） |
 
 本分支已落地的本地组件：代际取消令牌（`os_agent/interrupt.py`）、有界决策协议（`os_agent/decision.py`）、六钟延迟台账 + 安全门电池（`os_agent/benchmarks/`）、轨迹数据集 schema（`os_agent/trajectory_dataset.py`）。Dexter-1-0.8B VLA 权重已下载，经上游 MLX server（`--device mlx`）托管，加载冒烟等待空闲 GPU 窗口。
 
