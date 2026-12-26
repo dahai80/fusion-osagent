@@ -443,6 +443,21 @@ API key 解析不再落在本仓。`OsaConfig.fusion_mlx_api_key` 改为一行�
 - **#18 — pytest-asyncio 弃用警告**：`pyproject.toml` 显式固定
   `asyncio_default_fixture_loop_scope = "function"`，提前对齐上游即将切换的默认值。
 
+## 视频面：fusion-shm 帧总线（全双工 Phase 1）
+
+`os_agent/epoch_gate.py` —— 执行终审栅栏（三道栅栏的第三道）：过期 epoch 丢弃、
+更新的 epoch 隐式推进本地栅栏、HARD_ABORT 锁定 SUSPENDED 直至人工恢复、
+STEER 只升代不挂起。
+
+`os_agent/frame_bus.py` + `os_agent/frame_source.py` —— 可选传输
+（`OSA_FRAME_BUS=1`，默认关闭）：把 fusion-executor 的 SCK 连续帧流
+（executor#93）桥接进 fusion-shm 槽位 Arena（gateway#953，独立 `fusion-shm`
+仓库）。每槽为 40 字节 `FB01` 头 + 原始 BGRA；EpochGate 的代数驱动环级失效，
+STEER/HARD_ABORT 在传输层即拦下在途帧，读侧再丢弃低于当前代数的旧帧。
+绑定或 TCC 失败时降级为禁用态 —— 旧截图路径始终保底。真机端到端采集
+等空闲 GPU 窗口；单元套件（13 项）离线覆盖环回读写、epoch 栅栏、降级与
+DesktopAgent 接线。
+
 ## 上游依赖
 
 硬阻塞缺口以 issue 上报（不在本仓内补同源仓）：

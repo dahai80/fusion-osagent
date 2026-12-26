@@ -349,6 +349,25 @@ pixels_to_points(200.0, 400.0, 2.0)  # (100.0, 200.0)
 `scale_factor` auto-detection is pending an upstream executor capability
 query (issue E1); until then it defaults to `2.0`.
 
+## Video plane: fusion-shm frame bus (duplex Phase 1)
+
+`os_agent/epoch_gate.py` — the execution final fence (third gate of the
+triple-gate fencing design): stale epochs are dropped, newer epochs
+implicitly advance the local fence, HARD_ABORT latches SUSPENDED until
+manual resume, STEER bumps the epoch without suspension.
+
+`os_agent/frame_bus.py` + `os_agent/frame_source.py` — opt-in transport
+(`OSA_FRAME_BUS=1`, off by default) bridging the fusion-executor SCK
+continuous stream (executor#93) into the fusion-shm slot arena
+(gateway#953, standalone `fusion-shm` repo). Each slot carries a 40-byte
+`FB01` header + raw BGRA; the gate's epoch drives ring invalidation so a
+STEER/HARD_ABORT fences in-flight frames at the transport level, and a
+reader-side check drops frames stamped below the active epoch. Binding
+or TCC failures degrade to disabled mode — the legacy screenshot path
+stays authoritative. Live end-to-end capture run is pending a free GPU
+window; unit suite (13 tests) covers the ring round-trip, epoch fencing,
+degradation, and DesktopAgent wiring offline.
+
 ## Roadmap / Phases
 
 | Phase | Goal | Status |
