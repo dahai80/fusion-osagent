@@ -73,8 +73,8 @@ class ReplayLedger:
     def interrupted(self) -> set[int]:
         # Seqs claimed (in_progress persisted) but never marked done by the
         # previous run — the step may have executed against the target before
-        # the crash. A resumed run WILL re-execute them (claim accepts again
-        # after reload); callers must surface this, not conceal it.
+        # the crash. Replayer returns recovery-required instead of re-executing
+        # them; explicit recovery must use a fresh observation.
         with self._lock:
             return set(self._interrupted)
 

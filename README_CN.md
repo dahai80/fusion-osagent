@@ -8,7 +8,7 @@ title: { zh: "fusion-osagent 中文自述", en: "fusion-osagent readme (Chinese)
 audience: engineer
 status: draft
 version: 1.1.4
-updated: 2026-11-07
+updated: 2026-12-24
 owner: "@dahai"
 source_of_truth:
   - README_CN.md
@@ -51,10 +51,11 @@ API 对齐 Claude Computer Use 的 `computer` 工具
 - `os_agent/ax_tree.py` —— 统一 AX 树解析器（parse / find_by_label / find_by_role / collect_interactive / collect_sensitive / guess_role / strip_sensitive_labels）。
 - `os_agent/image_cache.py` —— 共享解码图像 LRU 缓存（mask / SOM / diff 复用同一帧的单次解码）。
 - `os_agent/vlm_cache.py` —— VLM 结果缓存（TTL+LRU，键为 model+prompt+图像哈希；相同输入跳过重复推理）。
+- `os_agent/capabilities.py` —— 带类型、失败关闭的执行能力元数据。
 - `os_agent/adapters/base.py` —— `Locator`、`Screenshot`、`Adapter` 协议。
 - `os_agent/adapters/executor.py` —— 封装 `fusion-executor` 的 `gui_action`（18 种 GuiAction）。
 - `os_agent/adapters/mlx.py` —— 封装 `fusion-mlx` 多模态对话。
-- `os_agent/adapters/browser.py` —— 经 UDS JSON-RPC 连接 `fusion-browser`。
+- `os_agent/adapters/browser.py` —— 经官方 `fusion-browser-client` 连接带认证的 UDS JSON-RPC。
 - `os_agent/adapters/agent_studio.py` —— 经 HTTP 连接 `fusion-agent-studio`。
 - `os_agent/perception.py` —— 双轨定位（AX 搜索 → 视觉定位）。
 - `os_agent/api.py` —— `DesktopAgent`，唯一入口。
@@ -84,7 +85,7 @@ API 对齐 Claude Computer Use 的 `computer` 工具
 | `fusion-core` | HTTP/LLM 客户端、配置、日志 | `get_async_client`、`get_logger` |
 | `fusion-executor` | GUI 执行 | `FusionSandboxExecutor.gui_action(dict) -> GuiResult`，18 种 |
 | `fusion-mlx` | VL 推理 | `FusionMLXClient`，`localhost:11434` |
-| `fusion-browser` | 网页 AX 树 + CDP | UDS JSON-RPC（暂无 Python 客户端） |
+| `fusion-browser` | 网页 AX 树 + CDP | 官方 `fusion-browser-client`，带认证 UDS JSON-RPC |
 | `fusion-agent-studio` | 编排 | HTTP API，37 内置工具 / 11 NodeType |
 | `fusion-autotest` | 断言 | 动作后帧断言（Phase 1） |
 | `fusion-code` | 编码闭环 | 软件工程任务的视觉调试（Phase 2） |
@@ -116,28 +117,143 @@ fusion-osagent --stub click 100 200
 
 # 探测 fusion-mlx
 fusion-osagent --stub health
+
+# 运行可复现的离线基准（确定性测试，不是真实 GUI 成功率）
+fusion-osagent benchmark run \
+  --tasks benchmarks/tasks/stub_core.json \
+  --repeats 3 \
+  --output reports/benchmarks/v1.1.4-stub-core.json
 ```
+
+报告格式、已生成基线和真实 GUI 对比限制见[基准测试文档](docs/benchmarking.md)。
+
+```bash
+# 配对比较；CLI 成功只表示报告已写出，release_gate.allowed 才是发布判定
+fusion-osagent benchmark compare \
+  --before reports/benchmarks/runtime-v1.json \
+  --after reports/benchmarks/runtime-v2.json \
+  --comparison-kind same_model_runtime_change \
+  --output reports/benchmarks/runtime-comparison.json
+```
+
+非 PASS 尝试确定性归因为 `observation`、`localization`、`policy`、`execution`、
+`verification` 或 `environment`，并生成脱敏失败复现数据。配对比较保留每次尝试，
+提供 Wilson 与配对 bootstrap 区间、延迟/token 差值和缺证据即拒绝的安全发布门。
+
+比较还要求两份报告具备完整强制 fingerprint、attempt/success 计数与实际结果一致，且每对
+`task_digest` 相同。正常、超时和异常结果均携带完整任务定义的 SHA-256 摘要；相同 ID 和
+attempt 下的任务定义变化不能组成有效配对。
+
+### 受控声明式计划
+
+`DesktopAgent.execute_declarative_plan()` 只执行调用方显式 allowlist 的序列化
+`ActRequest`，逐步复用 `DesktopAgent.execute()` 事务。任意代码、callable、`exec`、
+文件、网络和进程能力默认拒绝。目标新鲜度、审批、账本和后置条件不放宽；首个非成功
+结果后停止执行。
+
+### 协议优先浏览器纵切片
+
+`task_id` 以 `browser:` 开头时，`observe()` 和 `execute()` 先通过官方
+`fusion-browser-client`，再考虑桌面 AX/视觉。配置 `OSA_BROWSER_SOCK` 和
+`OSA_BROWSER_TOKEN`；token 不写入日志。DOM/AX 最多投影 256 个 typed 节点。
+导航使用 `browser-root` 语义目标，URL 变化使旧目标失效；click/type 使用 typed
+node ID，与桌面写共享新鲜度、审批、事务和后置条件路径。
+
+浏览器 key、focus、drag 返回 `ERR_UNSUPPORTED_BROWSER_ACTION`；上游
+`fusion-browser` #45 提供官方 Python 滚动契约前，scroll 同样拒绝。浏览器写绝不
+静默回退桌面 executor。观测失败或协议证据不足时，增加
+`perception.browser_downgrade` 后回退桌面。
+
+当前生产 `SessionInfo` 缺少 viewport/capture 尺寸和 CSS 到截图坐标映射（#46），
+所以真实客户端观测会降级，不伪造几何。stub 的 `1280x800` 仅用于 L1 契约测试；
+尚未证明真实浏览器验收或基线改善。当前客户端来自兄弟仓 editable 安装；干净环境
+包安装仍受上游发布 issue `fusion-browser` #47 阻塞。
+
+### 如实的宿主后台与 VM 能力声明
+
+`await agent.capabilities()` 查询当前选择的执行适配器，返回 schema `1.0`
+的 `background_read`、`background_write`、`requires_focus`、`guest_ax` 和
+`idempotency_support`。`execution_scope` 与 `isolated_from_host` 独立表示：
+guest 隔离不等于宿主后台执行，guest 内输入仍可能占用 guest 指针和焦点。
+
+真实适配器必须把五个字段全部返回为布尔值。上游元数据缺失或格式错误时，五字段
+均为 `None`，`source="unavailable"`，错误码为
+`ERR_CAPABILITIES_UNAVAILABLE` 或 `ERR_INVALID_CAPABILITIES`；不得从截图、AX
+权限或 VM 存在推断能力。stub 结果显式使用 `source="stub"`，不是生产证据。VM
+能力查询不会启动或恢复 guest。不支持的宿主应用聚焦和 guest 横向滚动在派发前
+返回不可重试的 `ERR_UNSUPPORTED_CAPABILITY`。
+
+真实能力发布仍受 `fusion-executor` #82 和 `fusion-autotest` #69 阻塞。本次实测中，
+宿主截图/AX 因缺少 Screen Recording/Accessibility 权限失败；干净克隆 guest 已启动，
+但 helper 在 240 秒内未就绪。临时克隆已删除，`golden` 未启动、未修改。不声称真实
+宿主后台任务、guest AX 或 guest 幂等能力已验证。
+
+### 真实模型验收状态
+
+七项 live 集成用例（`OSA_RUN_INTEGRATION=1`）在 `glm-5.3-flash` 经
+`fusion-gateway`（`FUSION_MLX_URL=http://127.0.0.1:11432/v1`）下连续 4 轮全部通过
+（28/28），上游 executor 修复后再次 7/7 通过。覆盖：mlx 探活、渲染帧视觉 grounding、
+视觉轨感知、SOM 标注、敏感遮罩与快/慢推理路由。另实测了真实 fusion-executor UDS
+会话（真实截图、L3 观测、视觉定位、fail-closed 能力上报均正常）。macOS 26.5 上
+executor 侧 `AXFocusedApplication` 缺陷（`kAXErrorCannotComplete`，尽管
+`AXIsProcessTrusted()` 为 true）已定位、提上游（fusion-executor#84）并在 v0.2.32
+修复（NSWorkspace frontmost fallback）；修复后 live AX 树观测返回真实层级
+（57/57 节点带 frame），C-13 focused-app 守卫在真实环境中对三个非白名单应用
+验证为 fail-closed。新构建的 fusion-browser daemon 也通过了带认证的 UDS 探活，
+真实 `browser:` 观测按设计失败关闭并降级桌面（生产客户端缺 viewport/capture
+尺寸，上游 #46）。本轮验收还暴露并修复了一个本仓接线缺口：executor `node_tree`
+把 `position`/`size` 拆成两个键输出，解析器只读合并的 `frame` 键，真实树全部
+无 frame、AX 轨静默降级为纯视觉——已修复并附 4 条 TDD 回归（离线 312 通过/7 跳过）。
+真实点击闭环仅因焦点竞态暂缓（用户正在使用机器，`focus_app` 与 click 之间前台
+应用被抢占），非代码路径问题。真实录制→回放与 VM guest 就绪仍未实测；这不是
+完整 GUI 验收，也不构成生产就绪声明。
+
+带系统级 HTTP 代理的宿主跑 live 时需设 `NO_PROXY=127.0.0.1,localhost`：
+httpx 读系统代理但不认 macOS 代理例外列表，回环网关流量会被推进代理，表现为
+网关 `403 Model not allowed`。
 
 编程式调用：
 
 ```python
 import asyncio
+import time
+import uuid
 from os_agent.api import DesktopAgent
 from os_agent.config import OsaConfig
+from os_agent.contracts import ActRequest, SideEffect
 
 
 async def main():
     agent = DesktopAgent(OsaConfig(stub_mode=True))  # 真实模式：stub_mode=False
     shot = await agent.screenshot()
+    observation = await agent.observe()  # 带版本和 TTL 的快照契约
     await agent.click(100.0, 200.0)
     res = await agent.click_by("OK")  # 双轨：先 AX，视觉兜底
-    await agent.type_text("hello")
+    action_id = uuid.uuid4().hex
+    request = ActRequest(
+        task_id="example",
+        action_id=action_id,
+        idempotency_key=action_id,
+        verb="type",
+        deadline=time.time() + 30,
+        text="hello",
+        side_effect_class=SideEffect.REVERSIBLE,
+    )
+    await agent.type_text("hello", request=request)
     await agent.key("Return", modifiers=["command"])
     await agent.close()
 
 
 asyncio.run(main())
 ```
+
+`click_by()` 会生成绑定快照的 `Target`，并在执行前重新观测。快照过期、driver/窗口代次变化、坐标空间变化、AX 语义或几何漂移、L3 视觉像素变化都会返回 `STALE_TARGET`，且不会派发点击。已有目标可调用 `await agent.click_target(target)` 获取带类型的 `ActResult`。
+
+直接点击、语义点击、类人轨迹、文本、按键、滚动、拖拽和应用聚焦统一经过 `DesktopAgent.execute()`。`READ` 和显式声明的 `REVERSIBLE` 无需审批，但仍检查目标新鲜度。`UNKNOWN` 永远拒绝；旧式无绑定目标文本输入默认是 `UNKNOWN`，不再隐式信任。`EXTERNAL_COMMIT` 还需要显式 verb allowlist、L1/L2 目标，以及绑定动作 ID、稳定目标身份、参数和过期时间的短期 HMAC `ApprovalToken`。L3 外部提交返回 `HANDOFF_REQUIRED`。配置 `OSA_APPROVAL_SECRET` 和 `OSA_EXTERNAL_COMMIT_ALLOWLIST`；缺配置时拒绝外部提交。策略指标包含 `policy.denied`、`policy.handoff`、`policy.needs_approval`、`policy.commit`，不记录密钥、签名或敏感参数。
+
+`ActRequest.postconditions` 支持 `ax_equals`、`ax_exists`、`url_equals`、`document_equals`、`visual_contains` 和显式 `pixel_changed` 回退。每个 `EXTERNAL_COMMIT` 必须声明适用的非像素业务条件且至少一个业务结果通过，否则返回 `ERR_BUSINESS_POSTCONDITION_REQUIRED`。所有条件共享同一份写后观测；失败条件只在请求 deadline 内有界等待，像素变化不得覆盖业务条件失败。证据格式错误或不可用均 fail closed。适配器超时、可能写操作后的响应丢失，以及写后捕获失败都返回不可盲重试的 `UNKNOWN_OUTCOME`；明确适配器失败默认可重试，除非显式标记不可重试；不支持动词返回 `ERR_UNSUPPORTED_ACTION` 且不可重试。旧 `ActionResult.ok` 仅在 `SUCCEEDED` 时为真，`latency_ms` 保留实测动作延迟。
+
+`TransactionJournal`（`OSA_TRANSACTION_JOURNAL_PATH`，默认 `~/.fusion-osagent/transactions/actions.json`）在 flock 保护下持久化每次直接或回放 GUI 写的认领、派发和带类型结果。相同 action ID 且请求摘要一致时返回持久结果，不重复派发；参数、目标或后置条件变化则返回 `ERR_TRANSACTION_ID_CONFLICT`。中断写操作不会自动重执行：已派发外部提交返回 `UNKNOWN_OUTCOME`，其他未完成事务要求使用新观测和完全一致的原始请求/已校验目标显式恢复；冲突恢复保留中断证据。持久结果写入失败同样返回不可盲重试的 `UNKNOWN_OUTCOME`。Replay 保留逐步帧断言和 `ReplayLedger` 兼容，但走同一执行入口和审批策略；AX/视觉守卫语义重定位，来自其他观测的固定坐标目标失败关闭，不静默重新签发；缺少断言证据的变更回放同样失败关闭。显式 idempotency key 隔离不同运行，无 key 回放通过持久账本去重。持久结果脱敏输入文本、审批材料、凭据、敏感 URL 部分和原始业务证据。
 
 ## 测试
 
@@ -218,7 +334,7 @@ D14（真实端到端跑通）受环境门控：7 个集成测试在 `OSA_RUN_IN
 - **A2（收紧）** —— `Planner` 以 `max_heal_cycles`（默认 4，`OSA_PLANNER_MAX_HEAL_CYCLES`）限界总愈合次数，flapping 步骤（执行失败→愈合成功→执行失败…）不再死循环，尽管每次愈合成功仍重置单步 retry 预算。
 - **R4（收紧）** —— `assert_changed` 阈值改取 `cfg.assert_diff_threshold`（默认 0.002，`OSA_ASSERT_DIFF_THRESHOLD`），光标闪烁误报与小高亮漏报可按场景调参，不再硬编码。
 
-上游阻塞不变：E1（executor scale_factor/能力查询）、E2（executor 批量 move）、B2（browser Python 客户端）、C1（code 视觉回喂协议）、AT1（autotest 单需求模式）仍以 issue 上报，不在本仓内修补。
+该审计时点的上游阻塞为：E1（executor scale_factor/能力查询）、E2（executor 批量 move）、B2（browser Python 客户端，后续 #12 已关闭）、C1（code 视觉回喂协议）、AT1（autotest 单需求模式）。当前阻塞见[上游依赖](#上游依赖)。
 
 ### 审计 0905 —— 企业发布缺口
 
@@ -290,7 +406,7 @@ claimed-but-never-done 的 seq 收进 `interrupted()`，两条回放路径都会
 
 ## 沙箱执行后端（issue #9）
 
-`OSA_SANDBOX_MODE=host`（默认，全能力）vs `OSA_SANDBOX_MODE=vm`（不可信任务）。
+`OSA_SANDBOX_MODE=host`（默认，使用宿主执行器）vs `OSA_SANDBOX_MODE=vm`（不可信任务）；后台输入等能力以 `capabilities()` 的实测元数据为准。
 vm 模式把执行委托给 fusion-autotest VM fleet（issue #37，terminal-mac 模式）的一次性
 macOS guest：guest 内助手负责截屏与输入，宿主指针、剪贴板、已登录会话对 agent 不可见。
 
@@ -327,15 +443,51 @@ API key 解析不再落在本仓。`OsaConfig.fusion_mlx_api_key` 改为一行�
 - **#18 — pytest-asyncio 弃用警告**：`pyproject.toml` 显式固定
   `asyncio_default_fixture_loop_scope = "function"`，提前对齐上游即将切换的默认值。
 
+## 视频面：fusion-shm 帧总线（全双工 Phase 1）
+
+`os_agent/epoch_gate.py` —— 执行终审栅栏（三道栅栏的第三道）：过期 epoch 丢弃、
+更新的 epoch 隐式推进本地栅栏、HARD_ABORT 锁定 SUSPENDED 直至人工恢复、
+STEER 只升代不挂起。
+
+`os_agent/frame_bus.py` + `os_agent/frame_source.py` —— 可选传输
+（`OSA_FRAME_BUS=1`，默认关闭）：把 fusion-executor 的 SCK 连续帧流
+（executor#93）桥接进 fusion-shm 槽位 Arena（gateway#953，独立 `fusion-shm`
+仓库）。每槽为 40 字节 `FB01` 头 + 原始 BGRA；EpochGate 的代数驱动环级失效，
+STEER/HARD_ABORT 在传输层即拦下在途帧，读侧再丢弃低于当前代数的旧帧。
+绑定或 TCC 失败时降级为禁用态 —— 旧截图路径始终保底。真机端到端采集
+等空闲 GPU 窗口；单元套件（13 项）离线覆盖环回读写、epoch 栅栏、降级与
+DesktopAgent 接线。
+
 ## 上游依赖
 
 硬阻塞缺口以 issue 上报（不在本仓内补同源仓）：
 
 - **E1** —— `fusion-executor` [#43](https://github.com/dahai80/fusion-executor/issues/43)：暴露 `scale_factor` / 能力查询。
 - **E2** —— `fusion-executor` [#44](https://github.com/dahai80/fusion-executor/issues/44)：批量鼠标移动（waypoint 路径）GuiAction。
-- **B2** —— `fusion-browser` [#12](https://github.com/dahai80/fusion-browser/issues/12)：为 UDS JSON-RPC API 提供 Python 客户端。
+- **B2（客户端已交付）** —— `fusion-browser` [#12](https://github.com/dahai80/fusion-browser/issues/12) 已关闭，官方 `fusion-browser-client` 已接线。剩余协议阻塞：[#45](https://github.com/dahai80/fusion-browser/issues/45) 缺少 Python 滚动支持；[#46](https://github.com/dahai80/fusion-browser/issues/46) 缺少 viewport/capture 尺寸与明确的 CSS 页面坐标到截图坐标映射。#46 完成前，真实浏览器观测会降级，不伪造 L1 几何。
 - **C1** —— `fusion-code` [#217](https://github.com/dahai80/fusion-code/issues/217)：稳定的视觉回喂协议（osagent 发 JSON，code 消费自动修复）。在此之前 `code_debug` 写本地报告 + 可选 `--visual-feedback` CLI 钩子。
 - **AT1** —— `fusion-autotest` [#11](https://github.com/dahai80/fusion-autotest/issues/11)：单需求 VLM 断言模式（当前 `vlm` 断言整份 PRD；osagent 解析 `vlm_result.json` 缺陷）。
+- **E3（已关闭）** —— `fusion-executor` [#87](https://github.com/dahai80/fusion-executor/issues/87)：后台写入 GuiAction（不移动宿主指针、不抢焦点）。PR #88（v0.2.34，pid 定向 click/type_text/key_press）+ C-13 pid 路径 NSRunningApplication 回退（PR #90，v0.2.35）已在本仓实机验收：bundle allowlist 开启下对非前台 TextEdit 后台输入成功，AX 回读校验通过，前台应用不变。
+- **AT2** —— `fusion-autotest` [#71](https://github.com/dahai80/fusion-autotest/issues/71)：VM guest helper 能力扩展（guest AX 树读取、横向滚动、`focus_app`、per-guest `scale_factor`）。在扩展前 VM 轨道只能是纯视觉定位。
+
+### 全双工路线图依赖（2026-12-26 提交）
+
+源自 `architecture/osagent-dual-1226.md`：在半双工开源模型上，以系统级解耦（感知 / 控制 / 推理 / 反馈四平面）复刻 Skydive 级全双工体验。以下均不阻塞离线测试，各自落地后在本仓接线。
+
+| 平面 | Issue | 状态 |
+| --- | --- | --- |
+| 感知 | `fusion-executor` [#93](https://github.com/dahai80/fusion-executor/issues/93) | **已验收** —— SCK 连续帧实机验证（真实帧 + 脏区门控 + 1× 逻辑点）；与 #95 联动零自捕获闭环（捕获帧中 overlay 像素为 0） |
+| 人工优先打断 | `fusion-executor` [#94](https://github.com/dahai80/fusion-executor/issues/94) | **已验收** —— 真实 CGEventTap 锁存双击 Esc / 30px 位移，本进程事件排除，仅显式 resume() 解除 |
+| 反馈 | `fusion-executor` [#95](https://github.com/dahai80/fusion-executor/issues/95) | **已验收** —— helper 子进程 Overlay 渲染正常，不抢焦点，sharing state 0，clear_all() 同步销毁 |
+| 语音 | `fusion-speech` [#16](https://github.com/dahai80/fusion-speech/issues/16) | **已验收** —— asr_partial + u64 epoch 标记 + played_ms/played_char_offset 对账（9/9 测试） |
+| 推理 | `fusion-mlx` [#2101](https://github.com/dahai80/fusion-mlx/issues/2101) | 部分 —— 缺口 1+3 已由既有能力覆盖（token-prefix cache、`priority` 字段，见 #1705/#1748）；缺口 2 原地转向 epoch 取消在 PR [#2110](https://github.com/dahai80/fusion-mlx/pull/2110) |
+| 编排 | `fusion-supervisor` [#238](https://github.com/dahai80/fusion-supervisor/issues/238) | **已验收** —— 随 v0.1.110（PR #239）落地：`[[workers]]` DAG、body 级就绪探针、RECYCLE_EXIT、防孤儿、内存租约；worker e2e 本机复跑 4/4 |
+| 控制面 | `fusion-gateway` [#946](https://github.com/dahai80/fusion-gateway/issues/946) | **已验收** —— eventbus 随 gateway PR #947 落地（6/6 go 测试，15ms HARD_ABORT 预算，APPEND/乱序 STEER 回放场景） |
+| 中断分类器 | `fusion-gateway` [#951](https://github.com/dahai80/fusion-gateway/issues/951) | 未完成 —— L0 回声门控、L1 带护栏快规则、L2 约束解码路由、L3 仲裁去重（为 #946 总线供信号） |
+| 内存治理 + LAN 降级 | `fusion-gateway` [#952](https://github.com/dahai80/fusion-gateway/issues/952) | 未完成 —— 四档迟滞水位、影子路由、NEON JPEG 取帧、epoch 联动 RST_STREAM 取消、熔断器 |
+| 共享内存传输 | `fusion-gateway` [#953](https://github.com/dahai80/fusion-gateway/issues/953) | **已验收** —— 独立 `fusion-shm` 仓库（v0.1.1，槽位 Arena + seqlock + TTL + PyO3 视图），G1 门禁本机通过（cargo 6 + pytest 13）；gateway 消费端 PR #960（`internal/media`，purego C ABI） |
+
+本分支已落地的本地组件：代际取消令牌（`os_agent/interrupt.py`）、有界决策协议（`os_agent/decision.py`）、六钟延迟台账 + 安全门电池（`os_agent/benchmarks/`）、轨迹数据集 schema（`os_agent/trajectory_dataset.py`）、执行终审栅栏（`os_agent/epoch_gate.py` —— 过期 epoch 丢弃、更新的 epoch 隐式推进本地栅栏、HARD_ABORT 锁定 SUSPENDED 直至人工恢复，随总线落地逐步接线）。Dexter-1-0.8B VLA 权重已下载，经上游 MLX server（`--device mlx`）托管，加载冒烟等待空闲 GPU 窗口。
 
 ## 许可证
 

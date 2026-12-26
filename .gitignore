@@ -22,3 +22,6 @@ htmlcov/
 # Local artifacts
 *.png
 osa_screenshot.png
+
+# Local isolated worktrees
+.worktrees/

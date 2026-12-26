@@ -1,0 +1,33 @@
+{
+    "schema_version": "1.0",
+    "tasks": [
+        {
+            "task_id": "stub-locate",
+            "kind": "locate",
+            "expected": {"status": "PASS"},
+            "timeout_s": 1.0,
+            "input": {"query": "OK"}
+        },
+        {
+            "task_id": "stub-stale-target",
+            "kind": "stale_target",
+            "expected": {"status": "STALE_TARGET"},
+            "timeout_s": 1.0,
+            "input": {"generation_change": true}
+        },
+        {
+            "task_id": "stub-business-postcondition",
+            "kind": "postcondition",
+            "expected": {"status": "FAIL"},
+            "timeout_s": 1.0,
+            "input": {"pixel_changed": true, "business_ok": false}
+        },
+        {
+            "task_id": "stub-timeout",
+            "kind": "timeout",
+            "expected": {"status": "TIMEOUT"},
+            "timeout_s": 0.01,
+            "input": {"delay_s": 0.02}
+        }
+    ]
+}

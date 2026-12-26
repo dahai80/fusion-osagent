@@ -29,6 +29,13 @@ from typing import Any
 from fusion_core import get_logger
 
 from os_agent.adapters.base import Locator, Screenshot
+from os_agent.capabilities import (
+    ExecutionCapabilities,
+    capabilities_from_payload,
+    guest_capabilities,
+    unavailable_capabilities,
+    unsupported_capability,
+)
 from os_agent.config import OsaConfig
 
 log = get_logger("os_agent.adapters.vm_executor")
@@ -65,6 +72,29 @@ class VmExecutorAdapter:
             fleet.start(self.cfg.vm_name)
         return fleet.wait_helper(self.cfg.vm_name)
 
+    async def capabilities(self) -> ExecutionCapabilities:
+        try:
+            fleet = await asyncio.wait_for(asyncio.to_thread(self._ensure), timeout=5.0)
+            # fusion-autotest >=0.6.23 (issue #69): capability metadata is a
+            # fleet-level read-only method, not a guest-helper mailbox action —
+            # the helper action list has no "capabilities" verb.
+            fleet_caps = getattr(fleet, "capabilities", None)
+            if callable(fleet_caps):
+                values = await asyncio.wait_for(asyncio.to_thread(fleet_caps), timeout=5.0)
+            else:
+                values = await asyncio.wait_for(
+                    asyncio.to_thread(fleet.mailbox(self.cfg.vm_name).call, "capabilities", {}, 5.0),
+                    timeout=5.0,
+                )
+        except Exception as exc:
+            log.warning("vm capability query unavailable: %s", type(exc).__name__)
+            return unavailable_capabilities(guest=True)
+        capabilities = capabilities_from_payload(values, guest=True)
+        if capabilities is None:
+            log.warning("vm capability query returned incomplete metadata")
+            return unavailable_capabilities(guest=True, error_code="ERR_INVALID_CAPABILITIES")
+        return capabilities
+
     async def _run(self, fn: Any, timeout_s: float) -> dict:
         try:
             values = await asyncio.wait_for(asyncio.to_thread(fn), timeout=timeout_s)
@@ -72,10 +102,10 @@ class VmExecutorAdapter:
             return {"ok": ok, "error": None if ok else "vm helper reported failure", "kind": "vm"}
         except TimeoutError:
             log.error("vm action timed out after %.1fs", timeout_s)
-            return {"ok": False, "error": "vm action timeout", "kind": "vm"}
+            return {"ok": False, "outcome": "unknown", "error": "vm action timeout", "retryable": False, "kind": "vm"}
         except Exception as e:
             log.error("vm action raised: %s", e)
-            return {"ok": False, "error": str(e), "kind": "vm"}
+            return {"ok": False, "outcome": "unknown", "error": str(e), "retryable": False, "kind": "vm"}
 
     async def screenshot(self) -> Screenshot:
         def _do() -> tuple[dict, bytes]:
@@ -135,7 +165,7 @@ class VmExecutorAdapter:
     async def scroll(self, loc: Locator, dx: float = 0.0, dy: float = 0.0) -> dict:
         if abs(dx) > 0:
             log.warning("vm scroll refuses dx=%s: guest helper supports vertical scroll only", dx)
-            return {"ok": False, "error": "vm scroll supports dy only", "kind": "scroll"}
+            return unsupported_capability("scroll", "vm guest scroll supports dy only")
         x, y = loc.as_point()
 
         def _do() -> dict:
@@ -167,8 +197,7 @@ class VmExecutorAdapter:
 
     async def focus_app(self, bundle_or_name: str) -> dict:
         # Capability ceiling: vm mode has no host app surface to focus.
-        log.warning("vm focus_app refused: %r (no host apps in sandbox)", bundle_or_name)
-        return {"ok": False, "error": "focus_app unavailable in vm sandbox", "kind": "focus_app"}
+        return unsupported_capability("focus_app", "focus_app unavailable in vm guest; host apps are inaccessible")
 
     async def close(self) -> None:
         # Disposable fleet state: leave the guest running for inspection, same
@@ -194,6 +223,9 @@ class StubVmExecutorAdapter:
         self.calls: list[dict] = []
         self._shot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M8AAAMBAQDJ/pLvAAAAAElFTkSuQmCC"
 
+    async def capabilities(self) -> ExecutionCapabilities:
+        return guest_capabilities(source="stub")
+
     async def screenshot(self) -> Screenshot:
         self.calls.append({"kind": "screenshot"})
         return Screenshot(png_b64=self._shot, width=1440, height=900, scale_factor=1.0, node_tree=None)
@@ -217,7 +249,7 @@ class StubVmExecutorAdapter:
     async def scroll(self, loc: Locator, dx: float = 0.0, dy: float = 0.0) -> dict:
         self.calls.append({"kind": "scroll", "dx": dx, "dy": dy})
         if abs(dx) > 0:
-            return {"ok": False, "error": "vm scroll supports dy only", "kind": "scroll"}
+            return unsupported_capability("scroll", "vm guest scroll supports dy only")
         return {"ok": True, "error": None, "kind": "scroll"}
 
     async def drag(self, src: Locator, dst: Locator) -> dict:
@@ -234,7 +266,7 @@ class StubVmExecutorAdapter:
 
     async def focus_app(self, bundle_or_name: str) -> dict:
         self.calls.append({"kind": "focus_app", "target": bundle_or_name})
-        return {"ok": False, "error": "focus_app unavailable in vm sandbox", "kind": "focus_app"}
+        return unsupported_capability("focus_app", "focus_app unavailable in vm guest; host apps are inaccessible")
 
     async def close(self) -> None:
         log.info("stub vm executor closed")

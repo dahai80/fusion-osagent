@@ -8,7 +8,7 @@ title: { zh: "fusion-osagent 变更日志", en: "fusion-osagent changelog" }
 audience: engineer
 status: draft
 version: 1.1.4
-updated: 2026-12-01
+updated: 2026-12-24
 owner: "@dahai"
 source_of_truth:
   - CHANGELOG.md
@@ -22,7 +22,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Harden the computer-use runtime after whole-branch review: reauthorize deadlines and approvals after fresh observation, require passing non-pixel business evidence for external commits, validate original replay targets, fail closed on unavailable replay assertions, preserve exact recovery identity and interrupted evidence, and redact durable business evidence. Preserve compatibility latency, explicit retry semantics and benchmark report integrity. Offline verification: 301 passed, 7 skipped; live acceptance remains blocked.
+- Real-model acceptance now passes through `fusion-gateway`: the seven-test live integration suite passed 4 consecutive runs (28/28) against `glm-5.3-flash`, covering health, visual grounding, visual-track perception, SOM, masking and Fast/Slow reasoning routing. Live GUI actuation, browser observation and VM readiness remain unexercised; no production or leadership claim.
+
 ### Added
+
+- Add deterministic six-class benchmark failure attribution, sanitized regression reproductions and recursive trace/log redaction. Add `benchmark compare` for paired same-model runtime changes or same-runtime model changes, with Wilson and paired-bootstrap intervals, latency/token deltas and a release gate that fails closed on missing safety evidence, violations or regressions. Offline tests pass; real-model repeated acceptance remains blocked by `401 Invalid API key` and is not claimed.
+- Add `DesktopAgent.execute_declarative_plan()` for explicitly allowlisted serialized `ActRequest` operations. Arbitrary code, file, network and process execution remain denied; every operation shares the standard action transaction and execution stops at the first non-successful result.
+- Add the computer-use verification roadmap documenting measured evidence, live acceptance gaps, upstream blockers and release criteria.
+- Add `DesktopAgent.capabilities()` and schema-versioned execution metadata for background read/write, focus requirements, guest AX and idempotency support. Host and guest scope/isolation stay distinct; unavailable or malformed upstream metadata fails closed with `None` values. VM horizontal scroll and host-app focus return explicit non-retryable unsupported-capability errors before dispatch. Real host capability metadata and clean-guest readiness remain blocked by `fusion-executor` #82 and `fusion-autotest` #69; no live background-automation claim is made.
+- Add the deterministic benchmark runner, `benchmark run` CLI and generated v1.1.4 stub baseline. The report counts every attempt and includes fingerprints, failure classes and 95% Wilson intervals; it is not a live-GUI score.
+- Add schema-versioned immutable Observe/Act contracts, `DesktopAgent.observe()` and tier-specific snapshot TTLs. Targets reject expiry, generation changes and coordinate-space drift.
+- Bind `click_by` and the new `click_target` API to deterministic fresh-observation checks. Reject expired targets, driver/window generation changes, AX semantic/geometry drift, coordinate-space changes and changed L3 pixels without dispatching clicks; expose typed stale metadata and `ActResult` status.
+- Add fail-closed side-effect policy with HMAC approval tokens, verb allowlists, L3 commit handoff and policy audit/metrics. Approval binds action identity, stable target identity, parameters and expiry without recording secrets, signatures, text or sensitive parameters.
+- Add structured AX, URL, document/page-state, visual and explicit pixel-fallback postconditions. Conditions share each post-action observation and have bounded waits; business failures override pixel changes and malformed evidence fails closed.
+- Add a flock-guarded, atomically persisted action transaction journal. Duplicate requests return durable results, conflicting action identities are denied, interrupted writes require explicit recovery, and unavailable durable outcomes remain non-retryable.
+- Add protocol-first browser observation and actions through the official authenticated `fusion-browser-client`. `browser:` task IDs select bounded DOM/AX projection, typed node targets, URL-generation invalidation and serialized client calls; navigation, click and type share the standard freshness, policy, transaction and postcondition path. Unsupported browser writes fail instead of reaching the desktop executor, while unavailable or incomplete protocol evidence records a desktop downgrade. Production L1 still requires upstream viewport/capture coordinate metadata (#46); Python scroll support is blocked by #45; clean installation from a package index is blocked by client publication issue #47.
+
+### Changed
+
+- Route direct coordinate/semantic/human-like clicks, text, keys, scroll, drag and the new `focus_app` API through `DesktopAgent.execute()`. Legacy unbound text defaults to `UNKNOWN` and is denied; callers must explicitly declare reversible text input. Replay GUI writes now use the same execute path, transaction journal and approval policy while retaining frame assertions and keyed replay-ledger compatibility.
+- Classify possible-write timeouts, transport loss and unavailable post-action observations as non-retryable `UNKNOWN_OUTCOME` in executor, browser and VM adapters. Reads keep bounded retries, writes never blindly retry, and legacy `ok` is true only for `SUCCEEDED`.
 
 - Adopt the fusion docs-system v1.1 contract (app x developer): add `docs/product-page.md`, `docs/get-started.md`, `docs/api-reference.md`, `docs/config-reference.md`, `docs/architecture.md`, `docs/troubleshooting.md` with 12-key frontmatter, `CHANGELOG.md`, hardened `ci/validate_docs.py`, and a docs validation GitHub workflow.
 

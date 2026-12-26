@@ -8,7 +8,7 @@ title: { zh: "fusion-osagent 自述文件", en: "fusion-osagent readme" }
 audience: engineer
 status: draft
 version: 1.1.4
-updated: 2026-11-07
+updated: 2026-12-24
 owner: "@dahai"
 source_of_truth:
   - README.md
@@ -53,10 +53,13 @@ extends it with `assert` / `heal` / `som_view` / `replay`.
 - `os_agent/ax_tree.py` — unified AX-tree parser (parse / find_by_label / find_by_role / collect_interactive / collect_sensitive / guess_role / strip_sensitive_labels).
 - `os_agent/image_cache.py` — shared decoded-image LRU cache (mask / SOM / diff reuse one decode per frame).
 - `os_agent/vlm_cache.py` — VLM result cache (TTL+LRU, keyed on model+prompt+image hash; skips re-inference on identical input).
+- `os_agent/benchmarks/classify.py` — deterministic six-class failure attribution and sanitized regression cases.
+- `os_agent/benchmarks/compare.py` — paired A/B analysis, confidence intervals and fail-closed release gates.
+- `os_agent/capabilities.py` — typed, fail-closed execution capability metadata.
 - `os_agent/adapters/base.py` — `Locator`, `Screenshot`, `Adapter` protocol.
 - `os_agent/adapters/executor.py` — wraps `fusion-executor` `gui_action` (18 GuiAction kinds).
 - `os_agent/adapters/mlx.py` — wraps `fusion-mlx` multimodal chat.
-- `os_agent/adapters/browser.py` — UDS JSON-RPC to `fusion-browser`.
+- `os_agent/adapters/browser.py` — official `fusion-browser-client` over authenticated UDS JSON-RPC.
 - `os_agent/adapters/agent_studio.py` — HTTP to `fusion-agent-studio`.
 - `os_agent/perception.py` — dual-track locate (AX search → visual grounding).
 - `os_agent/api.py` — `DesktopAgent`, the single entry point.
@@ -86,7 +89,7 @@ extends it with `assert` / `heal` / `som_view` / `replay`.
 | `fusion-core` | HTTP/LLM client, config, logging | `get_async_client`, `get_logger` |
 | `fusion-executor` | GUI actuation | `FusionSandboxExecutor.gui_action(dict) -> GuiResult`, 18 kinds |
 | `fusion-mlx` | VL inference | `FusionMLXClient` at `localhost:11434` |
-| `fusion-browser` | Web page AX tree + CDP | UDS JSON-RPC (no Python client yet) |
+| `fusion-browser` | Web page AX tree + CDP | official `fusion-browser-client` over authenticated UDS JSON-RPC |
 | `fusion-agent-studio` | orchestration | HTTP API, 37 built-in tools / 11 NodeType |
 | `fusion-autotest` | assertions | post-action frame assertion (Phase 1) |
 | `fusion-code` | coding loop | visual debug for software-engineering tasks (Phase 2) |
@@ -118,28 +121,171 @@ fusion-osagent --stub click 100 200
 
 # ping fusion-mlx
 fusion-osagent --stub health
+
+# run the reproducible offline benchmark (deterministic, not a live-GUI score)
+fusion-osagent benchmark run \
+  --tasks benchmarks/tasks/stub_core.json \
+  --repeats 3 \
+  --output reports/benchmarks/v1.1.4-stub-core.json
 ```
+
+See [Benchmarking](docs/benchmarking.md) for the report schema, generated
+baseline and real-GUI comparison limits.
+
+```bash
+# paired comparison; inspect release_gate.allowed separately from CLI success
+fusion-osagent benchmark compare \
+  --before reports/benchmarks/runtime-v1.json \
+  --after reports/benchmarks/runtime-v2.json \
+  --comparison-kind same_model_runtime_change \
+  --output reports/benchmarks/runtime-comparison.json
+```
+
+Non-passing attempts receive one deterministic failure class: `observation`,
+`localization`, `policy`, `execution`, `verification` or `environment`. Reports
+include sanitized regression reproductions. Comparisons preserve every task
+attempt and add Wilson and paired-bootstrap intervals, latency/token deltas
+and a fail-closed safety/release gate.
+
+Comparisons also require complete mandatory fingerprints, internally
+consistent attempt/success counts and an identical canonical `task_digest` for
+every pair. Normal, timeout and exception outcomes all carry the SHA-256 digest
+of the complete task definition, so changed tasks cannot be paired under the
+same ID and attempt number.
+
+### Controlled declarative plans
+
+`DesktopAgent.execute_declarative_plan()` executes caller-allowlisted,
+serialized `ActRequest` operations sequentially through the normal
+`DesktopAgent.execute()` transaction. Arbitrary code, callables, `exec`, file,
+network and process access are denied by default. Target freshness, approvals,
+journaling and postconditions remain enforced, and the plan stops at the first
+non-successful result.
+
+### Protocol-first browser slice
+
+A task ID beginning with `browser:` routes `observe()` and `execute()` through
+the official `fusion-browser-client` before desktop AX/vision. Configure
+`OSA_BROWSER_SOCK` and `OSA_BROWSER_TOKEN`; the token is never logged.
+DOM/AX projection is bounded to 256 typed nodes. Navigation uses a semantic
+`browser-root` target, URL changes invalidate old targets, and click/type use
+typed node IDs through the same freshness, approval, transaction and
+postcondition path as desktop writes.
+
+Browser key, focus and drag fail with `ERR_UNSUPPORTED_BROWSER_ACTION`;
+scroll is blocked until upstream `fusion-browser` #45 exposes the official
+Python contract. Browser writes never silently fall back to the desktop
+executor. Observation failure or incomplete protocol evidence increments
+`perception.browser_downgrade` before desktop fallback.
+
+Current production `SessionInfo` lacks viewport/capture dimensions and
+CSS-to-capture mapping (#46), so live observations with this client downgrade
+rather than inventing geometry. The stub's `1280x800` dimensions exercise the
+L1 contracts only; no live browser acceptance or baseline improvement has been
+demonstrated yet. The client currently resolves from the sibling editable
+checkout; clean package installation is blocked by upstream publication issue
+`fusion-browser` #47.
+
+### Honest host-background and VM capabilities
+
+`await agent.capabilities()` queries the selected execution adapter and returns
+schema `1.0` metadata for `background_read`, `background_write`,
+`requires_focus`, `guest_ax` and `idempotency_support`. `execution_scope` and
+`isolated_from_host` are separate: guest isolation is not host-background
+execution, and guest input can still take the guest pointer/focus.
+
+A live adapter must return all five fields as booleans. Missing or malformed
+upstream metadata returns `None` for every field with `source="unavailable"`
+and `ERR_CAPABILITIES_UNAVAILABLE` or `ERR_INVALID_CAPABILITIES`; screenshots,
+AX permission and VM existence never become optimistic capability claims.
+Stub results explicitly use `source="stub"` and are not production evidence.
+The VM query does not start or restore a guest. Unsupported host-app focus and
+horizontal guest scrolling return non-retryable `ERR_UNSUPPORTED_CAPABILITY`
+before dispatch.
+
+Live capability publication is pending `fusion-executor` #82 and
+`fusion-autotest` #69. Current acceptance found host screenshot/AX access
+blocked by missing Screen Recording/Accessibility permissions; a clean cloned
+guest booted but its helper did not become ready within 240 seconds. The
+temporary clone was removed and `golden` was not started or modified. No real
+host-background task, guest AX or guest idempotency support is claimed.
+
+### Real-model acceptance status
+
+The seven-test live integration suite (`OSA_RUN_INTEGRATION=1`) passed 4
+consecutive runs (28/28) with `glm-5.3-flash` served through
+`fusion-gateway` (`FUSION_MLX_URL=http://127.0.0.1:11432/v1`), and again
+7/7 after the upstream executor fix. Covered: mlx health, visual grounding
+on a rendered frame, visual-track perception, SOM annotation, sensitive
+masking and Fast/Slow reasoning routing against a real model. A live
+fusion-executor UDS session was exercised read-only (real screenshots,
+tier-L3 observations, visual grounding, fail-closed capability reporting).
+The executor-side `AXFocusedApplication` defect on macOS 26.5
+(`kAXErrorCannotComplete` despite `AXIsProcessTrusted() == true`) was
+diagnosed, filed upstream (fusion-executor#84) and fixed there in v0.2.32
+(NSWorkspace frontmost fallback); with that fix, live AX-tree inspection
+returns real hierarchies (57/57 nodes framed) and the C-13 focused-app
+guard was verified fail-closed in the wild against three non-allowed
+bundles. The freshly built fusion-browser daemon also passed authenticated
+UDS health, and a real `browser:` observation failed closed to the desktop
+track exactly as designed (missing viewport/capture dimensions, upstream
+#46). Verifying this round surfaced an in-repo wire-format gap, fixed here:
+executor `node_tree` emits `position`/`size` as split keys, the parser read
+only a merged `frame`, so real trees yielded zero framed nodes and the AX
+track silently degraded to visual-only. The real-click closed loop is
+deferred only by a focus race with active user sessions (frontmost app
+changing between `focus_app` and click), not by any code path. Live
+record→replay and VM guest readiness remain unexercised; this is not a
+full-GUI acceptance or a production readiness claim.
+
+Note for live runs on hosts with a system-wide HTTP proxy: set
+`NO_PROXY=127.0.0.1,localhost`. httpx honors the system proxy but not the
+macOS proxy exception list, which silently routes loopback gateway traffic
+through the proxy and surfaces as gateway `403 Model not allowed`.
 
 Programmatic:
 
 ```python
 import asyncio
+import time
+import uuid
 from os_agent.api import DesktopAgent
 from os_agent.config import OsaConfig
+from os_agent.contracts import ActRequest, SideEffect
 
 
 async def main():
     agent = DesktopAgent(OsaConfig(stub_mode=True))  # real mode: stub_mode=False
     shot = await agent.screenshot()
+    observation = await agent.observe()  # versioned, TTL-bound snapshot contract
     await agent.click(100.0, 200.0)
     res = await agent.click_by("OK")  # dual-track: AX first, visual fallback
-    await agent.type_text("hello")
+    # Unclassified text entry fails closed. Declare reversible editing explicitly.
+    action_id = uuid.uuid4().hex
+    request = ActRequest(
+        task_id="example",
+        action_id=action_id,
+        idempotency_key=action_id,
+        verb="type",
+        deadline=time.time() + 30,
+        text="hello",
+        side_effect_class=SideEffect.REVERSIBLE,
+    )
+    await agent.type_text("hello", request=request)
     await agent.key("Return", modifiers=["command"])
     await agent.close()
 
 
 asyncio.run(main())
 ```
+
+`click_by()` issues a snapshot-bound `Target` and re-observes immediately before actuation. Expired snapshots, changed driver/window generations, coordinate-space changes, AX semantic or geometry drift, and changed L3 visual pixels return `STALE_TARGET` without dispatching a click. For an existing target, `await agent.click_target(target)` returns the typed `ActResult`.
+
+Direct clicks, semantic clicks, human-like movement, typing, keys, scrolling, dragging and app focus now share `DesktopAgent.execute()`. `READ` and explicitly declared `REVERSIBLE` actions need no approval but still pass target freshness checks. `UNKNOWN` is always denied; legacy unbound text entry is `UNKNOWN` rather than implicitly trusted. `EXTERNAL_COMMIT` additionally requires an explicit verb allowlist, an L1/L2 target and a short-lived HMAC `ApprovalToken` bound to action IDs, target identity, parameters and expiry. L3 commits return `HANDOFF_REQUIRED`. Configure `OSA_APPROVAL_SECRET` and `OSA_EXTERNAL_COMMIT_ALLOWLIST`; missing configuration denies commits. Policy decisions expose `policy.denied`, `policy.handoff`, `policy.needs_approval` and `policy.commit` metrics without logging secrets, signatures or sensitive parameters.
+
+`ActRequest.postconditions` supports `ax_equals`, `ax_exists`, `url_equals`, `document_equals`, `visual_contains` and explicit `pixel_changed` fallback. Every `EXTERNAL_COMMIT` must declare an applicable non-pixel business condition and have at least one passing business result; otherwise it returns `ERR_BUSINESS_POSTCONDITION_REQUIRED`. All conditions are evaluated against the same post-action observation; failed conditions wait only until the bounded request deadline and never let a pixel change override a failed business condition. Malformed or unavailable evidence fails closed. Adapter timeouts, transport loss after a possible write and post-action capture failures return non-retryable `UNKNOWN_OUTCOME`. Definitive adapter failures are retryable by default unless explicitly marked otherwise; unsupported verbs return `ERR_UNSUPPORTED_ACTION` and are non-retryable. Legacy `ActionResult.ok` is true only for `SUCCEEDED`, and its `latency_ms` preserves the measured action latency.
+
+`TransactionJournal` (`OSA_TRANSACTION_JOURNAL_PATH`, default `~/.fusion-osagent/transactions/actions.json`) persists the claim, dispatch and typed result of every direct or replay GUI write under flock protection. A repeated action ID with the same request digest returns its durable result without another dispatch; changed parameters, targets or postconditions return `ERR_TRANSACTION_ID_CONFLICT`. Interrupted writes never auto-reexecute: dispatched external commits return `UNKNOWN_OUTCOME`, while other incomplete transactions require explicit recovery with a fresh observation and the exact original request/validated-target identity. Conflicting recovery preserves the interrupted record. A durable result-write failure also returns non-retryable `UNKNOWN_OUTCOME`. Replay keeps per-step frame assertions and `ReplayLedger` compatibility but uses the same execute path and approval policy. AX and visual guards relocate semantically; fixed-coordinate targets from another observation fail closed rather than being silently reissued. Mutating replay with unavailable assertion evidence fails closed. Its explicit idempotency key scopes independent runs; anonymous replays deduplicate through the durable journal. Durable results redact typed text, approval material, credentials, sensitive URL components and raw business evidence.
 
 Record → translate → replay (Phase 3):
 
@@ -202,6 +348,25 @@ pixels_to_points(200.0, 400.0, 2.0)  # (100.0, 200.0)
 
 `scale_factor` auto-detection is pending an upstream executor capability
 query (issue E1); until then it defaults to `2.0`.
+
+## Video plane: fusion-shm frame bus (duplex Phase 1)
+
+`os_agent/epoch_gate.py` — the execution final fence (third gate of the
+triple-gate fencing design): stale epochs are dropped, newer epochs
+implicitly advance the local fence, HARD_ABORT latches SUSPENDED until
+manual resume, STEER bumps the epoch without suspension.
+
+`os_agent/frame_bus.py` + `os_agent/frame_source.py` — opt-in transport
+(`OSA_FRAME_BUS=1`, off by default) bridging the fusion-executor SCK
+continuous stream (executor#93) into the fusion-shm slot arena
+(gateway#953, standalone `fusion-shm` repo). Each slot carries a 40-byte
+`FB01` header + raw BGRA; the gate's epoch drives ring invalidation so a
+STEER/HARD_ABORT fences in-flight frames at the transport level, and a
+reader-side check drops frames stamped below the active epoch. Binding
+or TCC failures degrade to disabled mode — the legacy screenshot path
+stays authoritative. Live end-to-end capture run is pending a free GPU
+window; unit suite (13 tests) covers the ring round-trip, epoch fencing,
+degradation, and DesktopAgent wiring offline.
 
 ## Roadmap / Phases
 
@@ -333,10 +498,10 @@ runtime defects (N5, N9, N10) and tightened two earlier fixes:
   so cursor-blink false positives and small-highlight false negatives can
   be tuned per scene instead of a hardcoded constant.
 
-Upstream blockers unchanged: E1 (executor scale_factor/capability query),
-E2 (executor batch-move), B2 (browser Python client), C1 (code
-visual-feedback protocol), AT1 (autotest single-requirement mode) remain
-filed as issues, not patched here.
+Upstream blockers at that audit point were E1 (executor scale_factor/capability query),
+E2 (executor batch-move), B2 (browser Python client, later closed by #12), C1 (code
+visual-feedback protocol), and AT1 (autotest single-requirement mode). See
+[Upstream dependencies](#upstream-dependencies) for current blockers.
 
 ### audit 0905 — enterprise release gaps
 
@@ -371,13 +536,12 @@ now meets the bar for commercial fleet deployment.
   half-open probe. All knobs env-tunable (`OSA_BREAKER_*`). A DOWN mlx
   cluster no longer pins every concurrency slot for the full timeout.
 - **Idempotent replay transactions (gap 5)** — `os_agent/replay_ledger.py`
-  persists completed step sequences per idempotency key to a JSONL ledger.
-  `replay(script, idempotency_key=...)` skips steps already marked done,
-  so a crashed replay **resumes** instead of re-executing mutating steps
-  (no double-click / double-type / duplicate submit). `ReplayLedger` is
-  idempotent (`mark_done` of a done seq is a no-op) and isolates progress
-  per key. Without a key the replay is the original non-idempotent
-  behavior (back-compat).
+  keeps the keyed JSONL compatibility ledger, while the shared
+  `os_agent/transaction.py` journal durably deduplicates direct and replay
+  writes. `replay(script, idempotency_key=...)` skips steps already marked
+  done; interrupted claims require explicit recovery and never silently
+  reexecute. Independent runs need distinct keys. Without a key, anonymous
+  replay steps share durable action identities and are not dispatched twice.
 - **Multi-node orchestration (gap 2)** — `os_agent/coordination.py` gives
   a local-first coordination plane for N osagent nodes sharing one mlx
   cluster (no Redis / etcd — single-host Apple Silicon fleet):
@@ -558,9 +722,30 @@ Hard-blocking gaps filed as issues (do not patch sibling repos here):
 
 - **E1** — `fusion-executor` [#43](https://github.com/dahai80/fusion-executor/issues/43): expose `scale_factor` / capability query.
 - **E2** — `fusion-executor` [#44](https://github.com/dahai80/fusion-executor/issues/44): batch mouse-move (waypoint path) GuiAction.
-- **B2** — `fusion-browser` [#12](https://github.com/dahai80/fusion-browser/issues/12): provide a Python client for the UDS JSON-RPC API.
+- **B2 (closed)** — `fusion-browser` [#12](https://github.com/dahai80/fusion-browser/issues/12) is closed and the official `fusion-browser-client` is wired here. The remaining protocol blockers are resolved: [#45](https://github.com/dahai80/fusion-browser/issues/45) (scroll_delta_y) and [#46](https://github.com/dahai80/fusion-browser/issues/46) (coordinate-space metadata) shipped in fusion-browser PR #48 / client 0.1.0+ and are consumed here — live-verified end-to-end: `css_pixels_verified` evidence (viewport 1280×800, PNG 2560×1600, dsf 2.0), real element bboxes, scroll and click dispatch all OK against a running engine. Observations without the evidence set (old engines) still downgrade honestly.
 - **C1** — `fusion-code` [#217](https://github.com/dahai80/fusion-code/issues/217): stable visual-feedback protocol (osagent emits JSON; code consumes to auto-fix). Until then `code_debug` writes a local report + optional `--visual-feedback` CLI hook.
 - **AT1** — `fusion-autotest` [#11](https://github.com/dahai80/fusion-autotest/issues/11): single-requirement VLM assertion mode (today `vlm` asserts the full PRD; osagent parses `vlm_result.json` defects).
+- **E3 (closed)** — `fusion-executor` [#87](https://github.com/dahai80/fusion-executor/issues/87): background write GuiActions (act inside an app without moving the host pointer or stealing focus). Fixed by PR #88 (v0.2.34, click/type_text/key_press pid-targeted) plus the C-13 pid-path NSRunningApplication fallback (PR #90, v0.2.35). Verified end-to-end here with the bundle allowlist ENABLED: pid-targeted `type_text` into non-frontmost TextEdit succeeds, content AX-verified, frontmost unchanged.
+- **AT2** — `fusion-autotest` [#71](https://github.com/dahai80/fusion-autotest/issues/71): VM guest helper capability expansion (guest AX tree read, horizontal scroll, `focus_app`, per-guest `scale_factor`). Caps VM-track quality at visual-only grounding.
+
+### Full-duplex roadmap dependencies (filed 2026-12-26)
+
+From `architecture/osagent-dual-1226.md`: replicate Skydive-grade duplex interaction with half-duplex open models via system-level decoupling (perception / control / inference / feedback planes). None of these block the offline suite; each is adopted here as it lands.
+
+| Plane | Issue | Status |
+| --- | --- | --- |
+| Perception | `fusion-executor` [#93](https://github.com/dahai80/fusion-executor/issues/93) | **Accepted** — SCK stream live-verified (real frames, dirty-ROI gating, 1× logical points); zero self-capture closed loop with #95 (0 overlay pixels in captured frames) |
+| Human-first abort | `fusion-executor` [#94](https://github.com/dahai80/fusion-executor/issues/94) | **Accepted** — real CGEventTap latches double-Esc / 30px displacement, own-pid excluded, explicit resume() only |
+| Feedback | `fusion-executor` [#95](https://github.com/dahai80/fusion-executor/issues/95) | **Accepted** — helper-subprocess overlays render, no focus steal, sharing state 0, clear_all() synchronous |
+| Voice | `fusion-speech` [#16](https://github.com/dahai80/fusion-speech/issues/16) | **Accepted** — asr_partial + u64 epoch tagging + played_ms/played_char_offset reconciliation (9/9 tests) |
+| Inference | `fusion-mlx` [#2101](https://github.com/dahai80/fusion-mlx/issues/2101) | Partial — gaps 1+3 already served (token-prefix cache, `priority` field via #1705/#1748); gap 2 steer-in-place epoch cancellation in PR [#2110](https://github.com/dahai80/fusion-mlx/pull/2110) |
+| Orchestration | `fusion-supervisor` [#238](https://github.com/dahai80/fusion-supervisor/issues/238) | **Accepted** — shipped v0.1.110 (PR #239): `[[workers]]` DAG, body-check readiness, RECYCLE_EXIT, orphan guard, memory leases; worker e2e 4/4 re-run locally |
+| Control plane | `fusion-gateway` [#946](https://github.com/dahai80/fusion-gateway/issues/946) | **Accepted** — eventbus landed in gateway PR #947 (6/6 go tests, 15 ms HARD_ABORT budget, JSONL replay of the APPEND/out-of-order-STEER scenario) |
+| Interrupt classifier | `fusion-gateway` [#951](https://github.com/dahai80/fusion-gateway/issues/951) | Open — L0 echo gate, L1 guarded fast rules, L2 constrained router, L3 arbiter dedup (feeds the #946 bus) |
+| Memory governor + LAN offload | `fusion-gateway` [#952](https://github.com/dahai80/fusion-gateway/issues/952) | Open — four-tier hysteresis, shadow routing, NEON JPEG ingest, epoch-linked RST_STREAM abort, circuit breaker |
+| Shared-memory transport | `fusion-gateway` [#953](https://github.com/dahai80/fusion-gateway/issues/953) | **Accepted** — standalone `fusion-shm` repo (v0.1.1, slot arena + seqlock + TTL + PyO3 views) with G1 gates green locally (6 cargo + 13 pytest); gateway consumer PR #960 (`internal/media`, purego C ABI) |
+
+Local pieces already landed on this branch: generation-based cancel tokens (`os_agent/interrupt.py`), bounded decision protocol (`os_agent/decision.py`), six-clock latency ledger + safety battery (`os_agent/benchmarks/`), trajectory dataset schema (`os_agent/trajectory_dataset.py`), and the execution final fence (`os_agent/epoch_gate.py` — stale epochs dropped, newer epochs implicitly advance the local fence, HARD_ABORT latches SUSPENDED until manual resume, wired to the gateway bus as adoption proceeds). Dexter-1-0.8B VLA weights are downloaded and hosted via the upstream MLX server (`--device mlx`); load smoke test awaits a free GPU window.
 
 ## License
 

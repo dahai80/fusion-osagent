@@ -12,6 +12,11 @@ import pytest
 from os_agent.config import OsaConfig
 
 
+@pytest.fixture(autouse=True)
+def isolated_transaction_journal(tmp_path, monkeypatch):
+    monkeypatch.setenv("OSA_TRANSACTION_JOURNAL_PATH", str(tmp_path / "transactions.json"))
+
+
 @pytest.fixture
 def cfg() -> OsaConfig:
     return OsaConfig(stub_mode=True)

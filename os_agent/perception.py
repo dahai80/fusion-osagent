@@ -15,6 +15,7 @@ top-left corner.
 from __future__ import annotations
 
 import asyncio
+import json
 from dataclasses import dataclass, field
 
 from fusion_core import get_logger
@@ -25,6 +26,7 @@ from os_agent.adapters.browser import BrowserAdapter, StubBrowserAdapter
 from os_agent.adapters.executor import ExecutorAdapter, StubExecutorAdapter
 from os_agent.adapters.mlx import MlxAdapter, StubMlxAdapter
 from os_agent.config import OsaConfig, pixels_to_points
+from os_agent.contracts import Observation, Tier
 from os_agent.mask import SensitiveMasker
 
 log = get_logger("os_agent.perception")
@@ -62,9 +64,12 @@ class Perception:
         browser: BrowserAdapter | StubBrowserAdapter | None = None,
         vlm_cache=None,
         masker: SensitiveMasker | None = None,
+        metrics=None,
     ) -> None:
         self.cfg = cfg
         self.executor = executor
+        self.generation = 0
+        self._driver_generation_keys: dict[str, str] = {}
         self.mlx = mlx
         self.browser = browser
         # E4: accept a shared masker so reasoner + perception use one instance
@@ -75,8 +80,27 @@ class Perception:
         # every step) yet bypassed the reasoner's vlm_cache. Reuse the same
         # cache so a repeated identical (prompt, masked image) skips re-infer.
         self.vlm_cache = vlm_cache
+        self.metrics = metrics
 
-    async def capture(self, prefer_ax: bool = True) -> Screenshot:
+    async def capture(self, prefer_ax: bool = True, task_id: str = "") -> Screenshot:
+        if task_id.startswith("browser:") and self.browser is not None:
+            try:
+                shot = await self.browser.screenshot()
+                if (
+                    not shot.node_tree
+                    or not shot.meta.get("elements")
+                    or not isinstance(shot.width, int)
+                    or shot.width <= 0
+                    or not isinstance(shot.height, int)
+                    or shot.height <= 0
+                ):
+                    raise ValueError("browser protocol evidence unavailable")
+                log.info("browser L1 capture selected task=%s page=%s", task_id, shot.meta.get("page_id", ""))
+                return shot
+            except Exception as exc:
+                if self.metrics is not None:
+                    self.metrics.inc("perception.browser_downgrade")
+                log.warning("browser L1 unavailable task=%s error=%s; desktop fallback", task_id, type(exc).__name__)
         if prefer_ax:
             try:
                 shot = await self.executor.inspect_tree()
@@ -86,6 +110,47 @@ class Perception:
             except Exception as e:
                 log.warning("AX inspect failed: %s — fallback to screenshot", e)
         return await self.executor.screenshot()
+
+    async def observe(self, prefer_ax: bool = True, task_id: str = "") -> Observation:
+        return self.observation_for(await self.capture(prefer_ax=prefer_ax, task_id=task_id))
+
+    def observation_for(self, shot: Screenshot) -> Observation:
+        shot.meta.setdefault("owner_id", getattr(self, "owner_id", "local"))
+        driver_id = str(shot.meta.get("driver_id", "stub-executor" if self.cfg.stub_mode else self.executor.name))
+        tier = (
+            Tier.L1
+            if driver_id.startswith("browser") and shot.meta.get("elements")
+            else Tier.L2
+            if shot.has_ax
+            else Tier.L3
+        )
+        driver_id = str(shot.meta.get("driver_id", "stub-executor" if self.cfg.stub_mode else self.executor.name))
+        keys = {
+            key: str(shot.meta[key])
+            for key in ("owner_id", "app_id", "window_id", "page_id", "generation")
+            if key in shot.meta
+        }
+        keys["tier"] = tier.value
+        root = ax_tree.parse(shot.node_tree)
+        if root is not None and root.has_frame:
+            keys["window_geometry"] = json.dumps(list(root.frame), separators=(",", ":"))
+        key = driver_id
+        previous = self._driver_generation_keys.get(key)
+        if previous is None:
+            self._driver_generation_keys[key] = keys
+        elif previous != keys:
+            self.generation += 1
+            self._driver_generation_keys[key] = keys
+            log.info("observation generation changed driver=%s generation=%d", driver_id, self.generation)
+        if keys.get("generation") is not None:
+            self.generation = int(keys["generation"])
+        return Observation.from_screenshot(
+            shot,
+            driver_id=driver_id,
+            tier=tier,
+            generation=self.generation,
+            cfg=self.cfg,
+        )
 
     async def locate(self, query: str, shot: Screenshot | None = None) -> PerceptionResult:
         shot = shot or await self.capture(prefer_ax=True)
@@ -148,6 +213,7 @@ class Perception:
             y=cy,
             ax_role=node.role,
             ax_label=node.label or node.title,
+            ax_identifier=node.identifier,
             raw={"frame": list(node.frame), "matched": query, "ax_confidence": conf},
         ), conf
 
