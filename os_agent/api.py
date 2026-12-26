@@ -39,6 +39,9 @@ from os_agent.contracts import (
     Target,
 )
 from os_agent.crop_zoom import CropResult, CropZoomer
+from os_agent.epoch_gate import EpochGate
+from os_agent.frame_bus import bus_from_config
+from os_agent.frame_source import FrameBusSource
 from os_agent.healer import Healer
 from os_agent.loops.autotest import AutotestLoop
 from os_agent.loops.code_debug import CodeDebugLoop
@@ -105,6 +108,16 @@ class DesktopAgent:
                 log.info("sandbox_mode=vm: executor delegated to VM fleet guest %r", self.cfg.vm_name)
         else:
             self.executor = StubExecutorAdapter(self.cfg) if self.cfg.stub_mode else ExecutorAdapter(self.cfg)
+        # Duplex video plane (gateway#953 accepted): EpochGate drives the frame
+        # bus epoch; FrameBusSource subscribes the executor SCK stream and
+        # publishes into the fusion-shm slot arena. Opt-in via OSA_FRAME_BUS=1;
+        # off / degraded states keep the legacy screenshot path authoritative.
+        self.epoch_gate = EpochGate()
+        self.frame_bus = bus_from_config(self.cfg)
+        self.epoch_gate.on_change(lambda epoch, _s: self.frame_bus.advance_epoch(epoch))
+        self.frame_source = FrameBusSource(self.frame_bus)
+        if self.frame_bus.available and not self.cfg.stub_mode:
+            self.frame_source.start()
         self.mlx: MlxAdapter | StubMlxAdapter = StubMlxAdapter(self.cfg) if self.cfg.stub_mode else MlxAdapter(self.cfg)
         # Gap 2: multi-node coordination. Stamp this agent's node_id onto mlx
         # (so cluster-health failures are attributed to the right node) and

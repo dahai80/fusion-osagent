@@ -74,3 +74,13 @@ def test_epoch_gate_bridge_advances_ring():
     gate.observe(3)
     gate.hard_abort(reason="test")
     assert bus.ring_epoch() == 4
+
+
+def test_desktopagent_wires_gate_and_bus(monkeypatch):
+    monkeypatch.setenv("OSA_FRAME_BUS", "1")
+    from os_agent.api import DesktopAgent
+
+    agent = DesktopAgent(OsaConfig(stub_mode=True))
+    assert agent.frame_bus.available is True
+    agent.epoch_gate.hard_abort(reason="test")
+    assert agent.frame_bus.ring_epoch() == 1
