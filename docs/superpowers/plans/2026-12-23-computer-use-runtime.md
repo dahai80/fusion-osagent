@@ -11,7 +11,7 @@ version: 1.0.0
 updated: 2026-12-23
 owner: "@dahai"
 source_of_truth:
-  - /Users/dahai/fusion/architecture/fuson-osagent-optimization-1223.md
+  - docs/superpowers/plans/2026-12-23-computer-use-runtime.md
 ---
 
 # Computer-Use Runtime Implementation Plan

@@ -6,7 +6,6 @@ import json
 import threading
 from typing import Any
 
-from fusion_browser_client import FBError, FusionBrowserClient, SessionInfo
 from fusion_core import get_logger
 
 from os_agent.adapters.base import Screenshot
@@ -14,6 +13,17 @@ from os_agent.config import OsaConfig
 from os_agent.drivers import project_browser_nodes
 
 log = get_logger("os_agent.adapters.browser")
+
+try:
+    from fusion_browser_client import FBError, FusionBrowserClient, SessionInfo
+
+    BROWSER_CLIENT_AVAILABLE = True
+except ImportError:
+    FBError = Exception
+    FusionBrowserClient = None
+    SessionInfo = None
+    BROWSER_CLIENT_AVAILABLE = False
+    log.warning("fusion-browser-client not installed; browser adapter disabled (pip install 'fusion-osagent[browser]')")
 
 
 def _node_dict(node: Any) -> dict[str, Any]:
@@ -100,6 +110,10 @@ class BrowserAdapter:
     name = "browser"
 
     def __init__(self, cfg: OsaConfig) -> None:
+        if not BROWSER_CLIENT_AVAILABLE:
+            raise RuntimeError(
+                "fusion-browser-client is not installed; install with pip install 'fusion-osagent[browser]'"
+            )
         self.cfg = cfg
         self._client: FusionBrowserClient | None = None
         self._session: str | None = None

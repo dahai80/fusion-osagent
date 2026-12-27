@@ -138,9 +138,14 @@ class DesktopAgent:
             except OSError as e:
                 log.warning("node register failed (coordination disabled): %s", e)
                 self.registry = None
-        self.browser: BrowserAdapter | StubBrowserAdapter | None = (
-            StubBrowserAdapter(self.cfg) if self.cfg.stub_mode else BrowserAdapter(self.cfg)
-        )
+        self.browser: BrowserAdapter | StubBrowserAdapter | None = None
+        if self.cfg.stub_mode:
+            self.browser = StubBrowserAdapter(self.cfg)
+        else:
+            try:
+                self.browser = BrowserAdapter(self.cfg)
+            except RuntimeError as e:
+                log.warning("browser adapter unavailable: %s", e)
         self.studio: AgentStudioAdapter | StubAgentStudioAdapter = (
             StubAgentStudioAdapter(self.cfg) if self.cfg.stub_mode else AgentStudioAdapter(self.cfg)
         )
