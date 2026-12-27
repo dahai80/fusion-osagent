@@ -32,6 +32,10 @@ def test_capture_script_cli_wires_stub_agent_to_episodes(tmp_path, monkeypatch, 
             str(script_path),
             "--out",
             str(out),
+            # explicit source-wh: the default display lookup needs Quartz,
+            # which hosted linux runners do not have
+            "--source-wh",
+            "800x600",
         ],
     )
     with pytest.raises(SystemExit) as exc:
