@@ -1,9 +1,11 @@
 """fusion-executor adapter: AXUI tree + screenshot + 18 GuiAction via CGEvent.
 
 Wraps `FusionSandboxExecutor.gui_action(action: dict) -> GuiResult` over UDS
-(`~/.fusion-executor/fe.sock`, env FUSION_EXECUTOR_SOCK). Coordinate space: until
-upstream issue E1 (fusion-executor#38) exposes scale_factor, we assume executor
-accepts logical points and screenshots are physical pixels at 2x on Retina.
+(`~/.fusion-executor/fe.sock`, env FUSION_EXECUTOR_SOCK). Coordinate space: payloads
+use logical points (top-left origin) — click family resolves AX elements via
+ax_label/ax_position in AX space; scroll/drag/hover post CGEvents in the same
+logical space. Screenshots are physical pixels at 2x on Retina (scale_factor
+exposure is still tracked by upstream issue E1, fusion-executor#38).
 
 GuiAction kinds (verified v0.2.9):
   focus_app, click, type_text, key_press, hold_key, screenshot, inspect_tree,
@@ -32,7 +34,7 @@ from os_agent.capabilities import (
     host_capabilities,
     unavailable_capabilities,
 )
-from os_agent.config import OsaConfig, points_to_pixels
+from os_agent.config import OsaConfig
 
 log = get_logger("os_agent.adapters.executor")
 
@@ -195,7 +197,10 @@ class ExecutorAdapter:
         return _GuiResultError(last_err or f"executor failed: {kind}")
 
     async def click(self, loc: Locator, button: str = "left") -> dict:
-        x, y = self._to_pixel(loc)
+        # fusion-executor's click family resolves an AX element by ax_label or
+        # ax_position and performs AXPress — the AX position space is logical
+        # points (top-left origin), NOT pixels, so no scale conversion here.
+        x, y = loc.as_point()
         kind = {
             "left": KIND_CLICK,
             "right": KIND_RIGHT_CLICK,
@@ -203,7 +208,7 @@ class ExecutorAdapter:
             "triple": KIND_TRIPLE_CLICK,
             "hover": KIND_HOVER,
         }.get(button, KIND_CLICK)
-        return await self._run({"kind": kind, "at": [x, y]})
+        return await self._run({"kind": kind, "ax_position": [x, y]})
 
     async def type_text(self, text: str) -> dict:
         return await self._run({"kind": KIND_TYPE_TEXT, "text": text})
@@ -215,12 +220,13 @@ class ExecutorAdapter:
         return await self._run(action)
 
     async def scroll(self, loc: Locator, dx: float = 0.0, dy: float = 0.0) -> dict:
-        x, y = self._to_pixel(loc)
-        return await self._run({"kind": KIND_SCROLL, "at": [x, y], "delta": [dx, dy]})
+        x, y = loc.as_point()
+        return await self._run({"kind": KIND_SCROLL, "dx": int(dx), "dy": int(dy), "at": [x, y]})
 
     async def drag(self, src: Locator, dst: Locator) -> dict:
-        x1, y1 = self._to_pixel(src)
-        x2, y2 = self._to_pixel(dst)
+        # Drag posts CGEvents at global points — logical, same space as AX.
+        x1, y1 = src.as_point()
+        x2, y2 = dst.as_point()
         return await self._run({"kind": KIND_DRAG, "from": [x1, y1], "to": [x2, y2]})
 
     async def move_path(self, points: list[tuple[float, float]]) -> dict:
@@ -248,8 +254,7 @@ class ExecutorAdapter:
                     "retryable": False,
                     "kind": "move_path",
                 }
-            x, y = points_to_pixels(pt[0], pt[1], self.cfg.scale_factor)
-            last = await self._run({"kind": KIND_HOVER, "at": [x, y]})
+            last = await self._run({"kind": KIND_HOVER, "ax_position": [pt[0], pt[1]]})
             if not last.get("ok"):
                 log.warning("move_path stopped at %s: %s", pt, last.get("error"))
                 return last
@@ -260,10 +265,6 @@ class ExecutorAdapter:
 
     async def focus_app(self, bundle_or_name: str) -> dict:
         return await self._run({"kind": KIND_FOCUS_APP, "target": bundle_or_name})
-
-    def _to_pixel(self, loc: Locator) -> tuple[float, float]:
-        x, y = loc.as_point()
-        return points_to_pixels(x, y, self.cfg.scale_factor)
 
     async def close(self) -> None:
         ex = self._ex
@@ -329,10 +330,16 @@ class StubExecutorAdapter:
         return Screenshot(png_b64=self._shot, width=1440, height=900, scale_factor=2.0, node_tree=self._tree)
 
     async def click(self, loc: Locator, button: str = "left") -> dict:
-        x, y = points_to_pixels(*loc.as_point(), self.cfg.scale_factor)
-        rec = {"kind": "click", "button": button, "at": [x, y]}
+        kind = {
+            "left": KIND_CLICK,
+            "right": KIND_RIGHT_CLICK,
+            "double": KIND_DOUBLE_CLICK,
+            "triple": KIND_TRIPLE_CLICK,
+            "hover": KIND_HOVER,
+        }.get(button, KIND_CLICK)
+        rec = {"kind": kind, "button": button, "ax_position": list(loc.as_point())}
         self.calls.append(rec)
-        return {"ok": True, "error": None, "kind": "click"}
+        return {"ok": True, "error": None, "kind": kind}
 
     async def type_text(self, text: str) -> dict:
         self.calls.append({"kind": KIND_TYPE_TEXT, "text": text})
@@ -343,20 +350,19 @@ class StubExecutorAdapter:
         return {"ok": True, "error": None, "kind": KIND_KEY_PRESS}
 
     async def scroll(self, loc: Locator, dx: float = 0.0, dy: float = 0.0) -> dict:
-        x, y = points_to_pixels(*loc.as_point(), self.cfg.scale_factor)
-        self.calls.append({"kind": KIND_SCROLL, "at": [x, y], "delta": [dx, dy]})
+        x, y = loc.as_point()
+        self.calls.append({"kind": KIND_SCROLL, "dx": int(dx), "dy": int(dy), "at": [x, y]})
         return {"ok": True, "error": None, "kind": KIND_SCROLL}
 
     async def drag(self, src: Locator, dst: Locator) -> dict:
-        x1, y1 = points_to_pixels(*src.as_point(), self.cfg.scale_factor)
-        x2, y2 = points_to_pixels(*dst.as_point(), self.cfg.scale_factor)
+        x1, y1 = src.as_point()
+        x2, y2 = dst.as_point()
         self.calls.append({"kind": KIND_DRAG, "from": [x1, y1], "to": [x2, y2]})
         return {"ok": True, "error": None, "kind": KIND_DRAG}
 
     async def move_path(self, points: list[tuple[float, float]]) -> dict:
         for pt in points:
-            x, y = points_to_pixels(pt[0], pt[1], self.cfg.scale_factor)
-            self.calls.append({"kind": KIND_HOVER, "at": [x, y]})
+            self.calls.append({"kind": KIND_HOVER, "ax_position": list(pt)})
         return {"ok": True, "error": None, "kind": "move_path"}
 
     async def wait(self, seconds: float) -> dict:

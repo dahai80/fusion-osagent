@@ -23,13 +23,14 @@ async def test_executor_stub_screenshot():
 
 
 @pytest.mark.asyncio
-async def test_executor_stub_click_pixel_conversion():
+async def test_executor_stub_click_logical_ax_position():
     cfg = OsaConfig(stub_mode=True)
     ex = StubExecutorAdapter(cfg)
     res = await ex.click(Locator(kind="point", x=50.0, y=60.0))
     assert res["ok"] is True
     last = ex.calls[-1]
-    assert last["at"] == [100.0, 120.0]  # 2x scale
+    assert last["ax_position"] == [50.0, 60.0]  # logical points, no scale conversion
+    assert "at" not in last
 
 
 @pytest.mark.asyncio
