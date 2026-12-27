@@ -3,6 +3,11 @@ import pytest
 from os_agent.config import OsaConfig
 from os_agent.frame_bus import FrameBus, bus_from_config
 
+# The frame bus transport needs the fusion_shm_py PyO3 binding (built from
+# fusion-memory's fm-py crate). Without it FrameBus.available is False by
+# design and these tests cannot exercise the ring.
+pytest.importorskip("fusion_shm_py")
+
 
 def make_bus() -> FrameBus:
     return FrameBus(slots=4, stride=2 * 1024 * 1024)

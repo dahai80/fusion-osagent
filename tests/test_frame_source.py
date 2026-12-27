@@ -1,5 +1,11 @@
+import pytest
+
 from os_agent.frame_bus import FrameBus
 from os_agent.frame_source import FrameBusSource
+
+# Frame capture/publish needs the fusion_shm_py PyO3 binding; skip the suite
+# where the binding is not built (e.g. linux CI without fusion-memory).
+pytest.importorskip("fusion_shm_py")
 
 
 class FakeStream:
