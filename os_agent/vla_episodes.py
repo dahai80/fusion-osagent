@@ -29,7 +29,7 @@ from os_agent.recorder import Recorder
 
 log = get_logger("os_agent.vla_episodes")
 
-POINTER_KINDS = ("click", "double_click", "right_click", "scroll")
+POINTER_KINDS = ("click", "double_click", "right_click", "scroll", "scroll_up", "scroll_down")
 CONTROL_HZ = 30
 DEFAULT_HISTORY_LEN = 60
 

@@ -365,6 +365,46 @@ def _record(task: str, out: str, source_wh_arg: str | None) -> int:
     return 0
 
 
+def _capture_script(task: str, script_path: str, out: str, source_wh_arg: str | None, stub: bool) -> int:
+    import asyncio
+
+    from os_agent.config import OsaConfig
+    from os_agent.episode_capture import capture_script_episodes
+    from os_agent.translator import Translator
+
+    if source_wh_arg:
+        w, h = source_wh_arg.lower().split("x")
+        source_wh = [int(w), int(h)]
+    else:
+        source_wh = _main_display_wh()
+    try:
+        script = Translator.load(script_path)
+    except (OSError, ValueError, KeyError) as e:
+        log.error("cannot load script: %s (%s)", script_path, e)
+        print(json.dumps({"error": f"cannot load script: {e}"}))
+        return 1
+    cfg = OsaConfig(stub_mode=stub)
+
+    async def _run() -> dict:
+        agent = DesktopAgent(cfg)
+        try:
+            capture = None if stub else _screen_capture
+            return await capture_script_episodes(
+                agent,
+                script,
+                capture=capture,
+                task=task,
+                out_root=out,
+                source_wh=source_wh,
+            )
+        finally:
+            await agent.close()
+
+    summary = asyncio.run(_run())
+    print(json.dumps({"episodes": summary["episodes"], "out": out}))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="fusion-osagent", description="Desktop Embodied AI barrier layer")
     ap.add_argument("--stub", action="store_true", help="use stub adapters (offline)")
@@ -392,6 +432,15 @@ def main(argv: list[str] | None = None) -> None:
     p_rec.add_argument("--task", required=True, help="instruction describing the recorded task")
     p_rec.add_argument("--out", required=True, help="output directory (recording.json, frames/, episodes.jsonl)")
     p_rec.add_argument(
+        "--source-wh",
+        default=None,
+        help="logical screen size WxH (default: main display size)",
+    )
+    p_cap = sub.add_parser("capture-script", help="run a semantic script and export pointer episodes")
+    p_cap.add_argument("--task", required=True, help="instruction describing the scripted task")
+    p_cap.add_argument("--script", required=True, help="semantic script JSON path (Script.save output)")
+    p_cap.add_argument("--out", required=True, help="output directory (recording.json, frames/, episodes.jsonl)")
+    p_cap.add_argument(
         "--source-wh",
         default=None,
         help="logical screen size WxH (default: main display size)",
@@ -455,6 +504,8 @@ def main(argv: list[str] | None = None) -> None:
             )
     if args.cmd == "record":
         sys.exit(_record(args.task, args.out, args.source_wh))
+    if args.cmd == "capture-script":
+        sys.exit(_capture_script(args.task, args.script, args.out, args.source_wh, args.stub))
     if args.cmd == "serve-metrics":
         sys.exit(asyncio.run(_serve_metrics(args.host, args.port, args.stub)))
 

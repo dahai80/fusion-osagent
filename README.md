@@ -346,6 +346,18 @@ fusion-osagent record --task "open Safari and search for fusion" --out ~/osa-dat
 
 Requires macOS with Accessibility (event tap) and Screen Recording (screencapture) permission for the terminal host. `--source-wh WxH` overrides the logical screen size when the default (main display) is wrong for the captured space. Each recorded session appends one episode per pointer gesture to `episodes.jsonl`; point `dexter-train --episodes` at the parent directory holding all sessions.
 
+### Agent-driven capture (`capture-script`)
+
+The auto half of the pipeline needs no desktop event injection: osagent runs a semantic Script through its normal executor adapters and every successful pointer action is observed with a post-action screenshot, then exported through the same episode tail as `record` (`os_agent/episode_capture.py`). Failed steps are never recorded; `type`/`key` steps execute but stay out of the episodes (Dexter-1 models mouse actions only); scroll steps carry direction from `dy` (`scroll_up`/`scroll_down`):
+
+```bash
+fusion-osagent capture-script --task "open Safari and search for fusion" \
+  --script script.json --out ~/osa-data/agent-demo
+# -> ~/osa-data/agent-demo/{recording.json, frames/, episodes.jsonl}
+```
+
+The script JSON is the `Translator.save`/`Translator.load` format (verb + target description + action params per step). Real mode captures frames with `screencapture`; `--stub` runs fully offline (screenshots empty, episodes skipped). Programmatic use: `EpisodeCollector` (push observed actions) + `finish_episodes`, or `capture_script_episodes(agent, script, ...)` for the full driver.
+
 ### Lease-gated execution plane (P4)
 
 Side-effectful steps can run inside independently killed worker process groups governed by short-lived leases (`os_agent/lease_worker.py`):

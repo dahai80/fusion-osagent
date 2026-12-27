@@ -282,6 +282,18 @@ fusion-osagent record --task "open Safari and search for fusion" --out ~/osa-dat
 
 需要 macOS 的辅助功能（事件 tap）与屏幕录制（screencapture）权限授予终端宿主。`--source-wh WxH` 可在默认（主显示器）逻辑尺寸不符合捕获空间时覆盖。每次录制会话按指针手势向 `episodes.jsonl` 追加 episode；把 `dexter-train --episodes` 指向存放所有会话的父目录即可。
 
+### Agent 驱动采集（`capture-script`）
+
+管线的自动半程不需要任何桌面事件注入：osagent 通过常规 executor 适配器执行语义 Script，每个成功的指针动作都会连同后置截图被观测记录，再走与 `record` 相同的 episode 导出尾段（`os_agent/episode_capture.py`）。失败步骤绝不记录；`type`/`key` 步骤照常执行但不进入 episodes（Dexter-1 只建模鼠标动作）；scroll 步骤携带 `dy` 方向（`scroll_up`/`scroll_down`）：
+
+```bash
+fusion-osagent capture-script --task "open Safari and search for fusion" \
+  --script script.json --out ~/osa-data/agent-demo
+# -> ~/osa-data/agent-demo/{recording.json, frames/, episodes.jsonl}
+```
+
+script JSON 是 `Translator.save`/`Translator.load` 格式（每步 verb + 目标描述 + action 参数）。真实模式用 `screencapture` 抓帧；`--stub` 全离线运行（截图为空、跳过 episode 导出）。编程接口：`EpisodeCollector`（推送观测动作）+ `finish_episodes`，或完整驱动器 `capture_script_episodes(agent, script, ...)`。
+
 ### 租约门控执行平面（P4）
 
 有副作用的步骤可以运行在可独立击杀的 worker 进程组中，由短生命周期租约治理（`os_agent/lease_worker.py`）：
