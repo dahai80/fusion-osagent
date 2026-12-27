@@ -25,3 +25,4 @@ osa_screenshot.png
 
 # Local isolated worktrees
 .worktrees/
+.DS_Store
