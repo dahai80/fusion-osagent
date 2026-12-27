@@ -336,6 +336,15 @@ pixels_to_points(200.0, 400.0, 2.0)  # (100.0, 200.0)
 `scale_factor` 自动探测待 executor 暴露能力查询接口（issue E1）；
 在此之前默认 `2.0`。
 
+**适配器线上契约（已对照 fe-gui 源码验证）**：executor click 系列接收
+`ax_label` / `ax_position`（**逻辑 AX 点**）并执行 AXPress；`scroll`
+接收 `dx`/`dy` 整数 + 可选逻辑 `at`；`drag`/`hover`/`move_path` 在同一
+逻辑空间发 CGEvent。`ExecutorAdapter` 按此发送（不做像素换算），由
+`tests/test_executor_contract.py` 钉死。已知缺口：无 `kAXPressAction`
+的 AX 元素（Finder 文件行、列表行）无法点击——上游 issue
+[E3-click](https://github.com/dahai80/fusion-executor/issues/100)
+请求 HID 坐标点点击回退。
+
 ## 路线图 / 阶段
 
 | 阶段 | 目标 | 状态 |

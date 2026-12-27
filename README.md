@@ -400,6 +400,17 @@ pixels_to_points(200.0, 400.0, 2.0)  # (100.0, 200.0)
 `scale_factor` auto-detection is pending an upstream executor capability
 query (issue E1); until then it defaults to `2.0`.
 
+**Adapter wire contract (verified against fe-gui)**: the executor click
+family takes `ax_label` / `ax_position` in **logical AX points** and
+performs AXPress; `scroll` takes `dx`/`dy` ints plus optional logical
+`at`; `drag`/`hover`/`move_path` post CGEvents in the same logical
+space. `ExecutorAdapter` sends exactly these shapes (no pixel
+conversion) — pinned by `tests/test_executor_contract.py`. Known gap:
+AX elements without `kAXPressAction` (Finder file rows, list rows)
+cannot be clicked — upstream issue
+[E3-click](https://github.com/dahai80/fusion-executor/issues/100)
+requests a HID click-at-point fallback.
+
 ## Video plane: fusion-shm frame bus (duplex Phase 1)
 
 `os_agent/epoch_gate.py` — the execution final fence (third gate of the
