@@ -50,6 +50,8 @@ fusion-osagent metrics                       # metrics snapshot as JSON
 fusion-osagent audit query [--kind K] [--since T]
 fusion-osagent cluster nodes|health          # fleet coordination state
 fusion-osagent serve-metrics --port 11571    # Prometheus scrape endpoint (GET /metrics)
+fusion-osagent record --task T --out DIR     # human demo -> recording + episodes (CGEventTap, macOS)
+fusion-osagent capture-script --task T --script S --out DIR  # run semantic script -> episodes (no injection)
 ```
 
 ## Architecture
