@@ -240,6 +240,93 @@ async def _serve_metrics(host: str, port: int, stub: bool) -> int:
         await agent.close()
 
 
+def _main_display_wh() -> list[int]:
+    try:
+        import Quartz
+
+        b = Quartz.CGDisplayBounds(Quartz.CGMainDisplayID())
+        return [int(b.size.width), int(b.size.height)]
+    except ImportError:
+        raise SystemExit("record requires macOS (Quartz) for display size and event tap") from None
+
+
+def _screen_capture() -> str | None:
+    import base64
+    import subprocess
+    import tempfile
+
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".jpg", delete=False) as tmp:
+            path = tmp.name
+        subprocess.run(
+            ["screencapture", "-x", "-t", "jpg", path],
+            check=True,
+            capture_output=True,
+            timeout=10,
+        )
+        return base64.b64encode(Path(path).read_bytes()).decode()
+    except (subprocess.SubprocessError, OSError) as e:
+        log.warning("screen capture failed: %s", e)
+        return None
+    finally:
+        try:
+            Path(path).unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def _record(task: str, out: str, source_wh_arg: str | None) -> int:
+    import threading
+
+    from os_agent.record_session import record_session
+    from os_agent.recorder import CGEventTapSource
+
+    if source_wh_arg:
+        w, h = source_wh_arg.lower().split("x")
+        source_wh = [int(w), int(h)]
+    else:
+        source_wh = _main_display_wh()
+    cfg = OsaConfig()
+    source = CGEventTapSource(scale_factor=cfg.scale_factor)
+    result: dict = {}
+    error: list[Exception] = []
+
+    def worker() -> None:
+        try:
+            result.update(
+                record_session(
+                    source,
+                    capture=_screen_capture,
+                    task=task,
+                    out_root=out,
+                    source_wh=source_wh,
+                )
+            )
+        except Exception as e:  # pragma: no cover - surfaced via join
+            error.append(e)
+
+    log.info("recording task=%r to %s (Ctrl+C or SIGTERM to stop and export)", task, out)
+    stop_flag = threading.Event()
+
+    def _request_stop(_sig=None, _frm=None) -> None:
+        if stop_flag.is_set():
+            return
+        stop_flag.set()
+        log.info("stop requested — flushing recording")
+        source.stop()
+
+    signal.signal(signal.SIGINT, _request_stop)
+    signal.signal(signal.SIGTERM, _request_stop)
+    t = threading.Thread(target=worker, name="osa-record", daemon=True)
+    t.start()
+    while t.is_alive():
+        t.join(timeout=0.5)
+    if error:
+        raise error[0]
+    print(json.dumps({"episodes": result.get("episodes", 0), "out": out}))
+    return 0
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(prog="fusion-osagent", description="Desktop Embodied AI barrier layer")
     ap.add_argument("--stub", action="store_true", help="use stub adapters (offline)")
@@ -263,6 +350,14 @@ def main() -> None:
     p_cluster_sub = p_cluster.add_subparsers(dest="cluster_cmd", required=True)
     p_cluster_sub.add_parser("nodes", help="list live osagent nodes")
     p_cluster_sub.add_parser("health", help="cluster-level mlx health")
+    p_rec = sub.add_parser("record", help="record GUI events into fusion-vla training episodes")
+    p_rec.add_argument("--task", required=True, help="instruction describing the recorded task")
+    p_rec.add_argument("--out", required=True, help="output directory (recording.json, frames/, episodes.jsonl)")
+    p_rec.add_argument(
+        "--source-wh",
+        default=None,
+        help="logical screen size WxH (default: main display size)",
+    )
     p_serve = sub.add_parser("serve-metrics", help="run a Prometheus scrape endpoint (/metrics)")
     p_serve.add_argument("--host", default="127.0.0.1", help="bind host (default localhost)")
     p_serve.add_argument(
@@ -291,6 +386,8 @@ def main() -> None:
             sys.exit(asyncio.run(_cluster_nodes()))
         if args.cluster_cmd == "health":
             sys.exit(asyncio.run(_cluster_health()))
+    if args.cmd == "record":
+        sys.exit(_record(args.task, args.out, args.source_wh))
     if args.cmd == "serve-metrics":
         sys.exit(asyncio.run(_serve_metrics(args.host, args.port, args.stub)))
 
