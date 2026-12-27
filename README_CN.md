@@ -254,6 +254,33 @@ asyncio.run(main())
 `ActRequest.postconditions` 支持 `ax_equals`、`ax_exists`、`url_equals`、`document_equals`、`visual_contains` 和显式 `pixel_changed` 回退。每个 `EXTERNAL_COMMIT` 必须声明适用的非像素业务条件且至少一个业务结果通过，否则返回 `ERR_BUSINESS_POSTCONDITION_REQUIRED`。所有条件共享同一份写后观测；失败条件只在请求 deadline 内有界等待，像素变化不得覆盖业务条件失败。证据格式错误或不可用均 fail closed。适配器超时、可能写操作后的响应丢失，以及写后捕获失败都返回不可盲重试的 `UNKNOWN_OUTCOME`；明确适配器失败默认可重试，除非显式标记不可重试；不支持动词返回 `ERR_UNSUPPORTED_ACTION` 且不可重试。旧 `ActionResult.ok` 仅在 `SUCCEEDED` 时为真，`latency_ms` 保留实测动作延迟。
 
 `TransactionJournal`（`OSA_TRANSACTION_JOURNAL_PATH`，默认 `~/.fusion-osagent/transactions/actions.json`）在 flock 保护下持久化每次直接或回放 GUI 写的认领、派发和带类型结果。相同 action ID 且请求摘要一致时返回持久结果，不重复派发；参数、目标或后置条件变化则返回 `ERR_TRANSACTION_ID_CONFLICT`。中断写操作不会自动重执行：已派发外部提交返回 `UNKNOWN_OUTCOME`，其他未完成事务要求使用新观测和完全一致的原始请求/已校验目标显式恢复；冲突恢复保留中断证据。持久结果写入失败同样返回不可盲重试的 `UNKNOWN_OUTCOME`。Replay 保留逐步帧断言和 `ReplayLedger` 兼容，但走同一执行入口和审批策略；AX/视觉守卫语义重定位，来自其他观测的固定坐标目标失败关闭，不静默重新签发；缺少断言证据的变更回放同样失败关闭。显式 idempotency key 隔离不同运行，无 key 回放通过持久账本去重。持久结果脱敏输入文本、审批材料、凭据、敏感 URL 部分和原始业务证据。
+### 录制 → VLA 微调 episodes
+
+录制结果与 `fusion-vla`（Dexter-1 策略）闭环完成权重进化：指针手势可导出为 `dexter_train` episode JSONL 格式的训练数据。`Recorder.save(..., frame_dir=...)` 把每步截图存为 `step-<seq>.jpg`；随后 `export_recording` 完成转换：
+
+```python
+from os_agent.vla_episodes import export_recording
+
+n = export_recording(
+    "recording.json",  # Recorder.save 输出
+    frame_dir="frames/",  # Recorder.save 落盘的分步 JPEG
+    out_root="episodes/",  # episodes.jsonl 与帧副本写到这里
+    task="open Safari",  # episode 的指令
+    source_wh=[1440, 900],  # 录制时的逻辑屏幕尺寸
+)
+```
+
+仅导出指针手势（`click` / `double_click` / `right_click` / `scroll`）——Dexter-1 只建模鼠标动作；`type` / `key` / 拖拽步骤会被跳过并记录日志。输出可通过 fusion-vla 的 `dexter_train.dataset.load_episodes` 校验，并用 `dexter-train --episodes episodes/ ...` 训练（见 fusion-vla README「微调」）。键入的文本不会进入 episodes——键盘步骤整体被排除。
+
+人类演示用 `record` CLI 一条命令完成全链路——真实事件 tap + 逐步截图 + 导出，Ctrl+C 或 SIGTERM 干净停止：
+
+```bash
+fusion-osagent record --task "open Safari and search for fusion" --out ~/osa-data/safari-demo
+# ...在真实屏幕上执行任务，然后 Ctrl+C...
+# -> ~/osa-data/safari-demo/{recording.json, frames/, episodes.jsonl}
+```
+
+需要 macOS 的辅助功能（事件 tap）与屏幕录制（screencapture）权限授予终端宿主。`--source-wh WxH` 可在默认（主显示器）逻辑尺寸不符合捕获空间时覆盖。每次录制会话按指针手势向 `episodes.jsonl` 追加 episode；把 `dexter-train --episodes` 指向存放所有会话的父目录即可。
 
 ## 测试
 

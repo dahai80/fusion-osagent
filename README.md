@@ -318,6 +318,34 @@ async def main():
 asyncio.run(main())
 ```
 
+### Recording → VLA fine-tuning episodes
+
+Recordings close the weight-evolution loop with `fusion-vla` (Dexter-1 policy): pointer gestures export as training episodes in the `dexter_train` episode JSONL format. `Recorder.save(..., frame_dir=...)` persists each step's screenshot as `step-<seq>.jpg`; `export_recording` then converts the recording:
+
+```python
+from os_agent.vla_episodes import export_recording
+
+n = export_recording(
+    "recording.json",  # Recorder.save output
+    frame_dir="frames/",  # per-step JPEGs from Recorder.save
+    out_root="episodes/",  # episodes.jsonl + frame copies land here
+    task="open Safari",  # instruction for the episode
+    source_wh=[1440, 900],  # logical screen size at capture time
+)
+```
+
+Only pointer gestures export (`click`, `double_click`, `right_click`, `scroll`) — Dexter-1 models mouse actions only; `type`/`key`/drag steps are skipped and logged. The output validates against fusion-vla's `dexter_train.dataset.load_episodes` and trains with `dexter-train --episodes episodes/ ...` (see fusion-vla README, Fine-tuning). Typed text never reaches the episodes — keyboard steps are excluded entirely.
+
+For human demonstrations the `record` CLI wraps the whole chain — real event tap + per-event screen capture + export — and stops cleanly on Ctrl+C or SIGTERM:
+
+```bash
+fusion-osagent record --task "open Safari and search for fusion" --out ~/osa-data/safari-demo
+# ...perform the task on the real screen, then Ctrl+C...
+# -> ~/osa-data/safari-demo/{recording.json, frames/, episodes.jsonl}
+```
+
+Requires macOS with Accessibility (event tap) and Screen Recording (screencapture) permission for the terminal host. `--source-wh WxH` overrides the logical screen size when the default (main display) is wrong for the captured space. Each recorded session appends one episode per pointer gesture to `episodes.jsonl`; point `dexter-train --episodes` at the parent directory holding all sessions.
+
 ## Tests
 
 ```bash
