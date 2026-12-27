@@ -139,6 +139,24 @@ async def main():
 asyncio.run(main())
 ```
 
+### 录制 → VLA 微调 episodes
+
+录制结果与 `fusion-vla`（Dexter-1 策略）闭环完成权重进化：指针手势可导出为 `dexter_train` episode JSONL 格式的训练数据。`Recorder.save(..., frame_dir=...)` 把每步截图存为 `step-<seq>.jpg`；随后 `export_recording` 完成转换：
+
+```python
+from os_agent.vla_episodes import export_recording
+
+n = export_recording(
+    "recording.json",           # Recorder.save 输出
+    frame_dir="frames/",        # Recorder.save 落盘的分步 JPEG
+    out_root="episodes/",       # episodes.jsonl 与帧副本写到这里
+    task="open Safari",         # episode 的指令
+    source_wh=[1440, 900],      # 录制时的逻辑屏幕尺寸
+)
+```
+
+仅导出指针手势（`click` / `double_click` / `right_click` / `scroll`）——Dexter-1 只建模鼠标动作；`type` / `key` / 拖拽步骤会被跳过并记录日志。输出可通过 fusion-vla 的 `dexter_train.dataset.load_episodes` 校验，并用 `dexter-train --episodes episodes/ ...` 训练（见 fusion-vla README「微调」）。键入的文本不会进入 episodes——键盘步骤整体被排除。
+
 ## 测试
 
 ```bash
