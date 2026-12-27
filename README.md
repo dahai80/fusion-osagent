@@ -180,11 +180,11 @@ Recordings close the weight-evolution loop with `fusion-vla` (Dexter-1 policy): 
 from os_agent.vla_episodes import export_recording
 
 n = export_recording(
-    "recording.json",           # Recorder.save output
-    frame_dir="frames/",        # per-step JPEGs from Recorder.save
-    out_root="episodes/",       # episodes.jsonl + frame copies land here
-    task="open Safari",         # instruction for the episode
-    source_wh=[1440, 900],      # logical screen size at capture time
+    "recording.json",  # Recorder.save output
+    frame_dir="frames/",  # per-step JPEGs from Recorder.save
+    out_root="episodes/",  # episodes.jsonl + frame copies land here
+    task="open Safari",  # instruction for the episode
+    source_wh=[1440, 900],  # logical screen size at capture time
 )
 ```
 

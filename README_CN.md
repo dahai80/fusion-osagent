@@ -147,11 +147,11 @@ asyncio.run(main())
 from os_agent.vla_episodes import export_recording
 
 n = export_recording(
-    "recording.json",           # Recorder.save 输出
-    frame_dir="frames/",        # Recorder.save 落盘的分步 JPEG
-    out_root="episodes/",       # episodes.jsonl 与帧副本写到这里
-    task="open Safari",         # episode 的指令
-    source_wh=[1440, 900],      # 录制时的逻辑屏幕尺寸
+    "recording.json",  # Recorder.save 输出
+    frame_dir="frames/",  # Recorder.save 落盘的分步 JPEG
+    out_root="episodes/",  # episodes.jsonl 与帧副本写到这里
+    task="open Safari",  # episode 的指令
+    source_wh=[1440, 900],  # 录制时的逻辑屏幕尺寸
 )
 ```
 
