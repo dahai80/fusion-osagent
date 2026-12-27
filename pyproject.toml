@@ -19,6 +19,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+browser = [
+    "fusion-browser-client>=0.1.0",
+]
 test = [
     "pytest>=8",
     "pytest-asyncio>=0.23",

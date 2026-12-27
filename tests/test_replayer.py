@@ -116,6 +116,20 @@ async def test_replay_marks_failed_when_assertion_fails():
     assert report.ok is False
 
 
+async def test_mutating_replay_fails_closed_when_assertion_evidence_is_missing():
+    rec = _rec([{"kind": "click", "at": [1.0, 2.0]}])
+    agent = _FakeAgent(assert_ok=True)
+
+    async def missing_capture(prefer_ax=False):
+        return None
+
+    agent.perception.capture = missing_capture
+    report = await Replayer(agent).replay_recording(rec)
+    assert report.failed == 1
+    assert report.results[0].asserted is False
+    assert report.results[0].error_code == "ERR_POSTCONDITION_UNAVAILABLE"
+
+
 async def test_replay_key_and_wait_dispatch():
     rec = _rec(
         [

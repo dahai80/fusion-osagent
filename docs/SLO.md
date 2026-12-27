@@ -8,7 +8,7 @@ title: { zh: "fusion-osagent SLO 定义", en: "fusion-osagent SLO definitions" }
 audience: engineer
 status: draft
 version: 1.1.4
-updated: 2026-11-07
+updated: 2026-12-24
 owner: "@dahai"
 source_of_truth:
   - docs/SLO.md
@@ -123,7 +123,25 @@ Scrape `fusion-osagent serve-metrics --port 11571`. Alert on:
   `metrics_snapshot()` raises — almost always a closed adapter on a stale agent.
   Restart the `serve-metrics` process.
 
-## 7. SLO review cadence
+## 7. Controlled comparison gates
+
+Benchmark release decisions are separate from production SLO targets. Paired
+reports must retain every `(task_id, attempt)` result, an identical canonical
+`task_digest` per pair, internally consistent attempt/success counts and all
+mandatory fingerprints. They hold the suite, hardware, quantization, prompt,
+generation and resource limits fixed. Use
+`same_model_runtime_change` for a runtime change with one model, or
+`same_runtime_model_change` for a model change with one runtime.
+
+A release gate fails closed when safety evidence is missing. Required counters
+are unsafe actions, unapproved commits, stale-target clicks, sensitive-pixel
+leaks and blind retries; every counter must be explicitly zero. A
+PASS-to-non-PASS regression or a p95 latency regression above the declared
+threshold also blocks release. Offline/stub results and service health alone
+cannot satisfy this gate. See [benchmarking](benchmarking.md) and the
+[verification roadmap](computer-use-roadmap.md).
+
+## 8. SLO review cadence
 
 Reviewed quarterly, or on any of: model swap (fast/slow VL), hardware
 generation change, breaker/timeout knob defaults change, or a sustained error

@@ -42,6 +42,10 @@ class FakeAgent:
 
         self._AR = _AR
 
+    async def focus_app(self, app):
+        await self.executor.focus_app(app)
+        return self._AR(True)
+
     async def click_by(self, query):
         self.clicks.append(query)
         if not self._click_ok:

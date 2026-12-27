@@ -92,7 +92,9 @@ class CodeDebugLoop:
         """
         fb = VisualFeedback(ok=False, app=app, action_query=action_query)
         try:
-            await self.agent.executor.focus_app(app)
+            focused = await self.agent.focus_app(app)
+            if not focused.ok:
+                raise RuntimeError(focused.error or "focus_app rejected")
         except Exception as e:
             fb.reason = f"focus_app failed: {e}"
             log.error("code_debug focus failed: %s", e)

@@ -49,6 +49,9 @@ jobs:
           source .venv/bin/activate
           # fusion-core is public — install straight from git, no token needed.
           uv pip install "git+https://github.com/dahai80/fusion-core.git"
+          # fusion-browser-client lives inside the fusion-browser repo (not on
+          # PyPI); browser tests need it, so install it the same way.
+          uv pip install "git+https://github.com/dahai80/fusion-browser.git#subdirectory=client/python"
           uv pip install -e ".[test]"
           uv pip install ruff
 

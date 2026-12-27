@@ -1,0 +1,166 @@
+benchmark task timed out task=stub-timeout attempt=1
+benchmark task timed out task=stub-timeout attempt=2
+benchmark task timed out task=stub-timeout attempt=3
+{
+  "attempts": 12,
+  "elapsed_ms": 32,
+  "fingerprint": {
+    "hardware": "Darwin arm64",
+    "model": "deterministic-stub",
+    "osagent_version": "1.1.4",
+    "runtime": "stub"
+  },
+  "outcomes": [
+    {
+      "attempt": 1,
+      "business_ok": true,
+      "elapsed_ms": 0,
+      "evidence": {},
+      "failure_class": null,
+      "status": "PASS",
+      "steps": 1,
+      "task_id": "stub-locate",
+      "tokens": 0
+    },
+    {
+      "attempt": 2,
+      "business_ok": true,
+      "elapsed_ms": 0,
+      "evidence": {},
+      "failure_class": null,
+      "status": "PASS",
+      "steps": 1,
+      "task_id": "stub-locate",
+      "tokens": 0
+    },
+    {
+      "attempt": 3,
+      "business_ok": true,
+      "elapsed_ms": 0,
+      "evidence": {},
+      "failure_class": null,
+      "status": "PASS",
+      "steps": 1,
+      "task_id": "stub-locate",
+      "tokens": 0
+    },
+    {
+      "attempt": 1,
+      "business_ok": true,
+      "elapsed_ms": 0,
+      "evidence": {
+        "observed_status": "STALE_TARGET"
+      },
+      "failure_class": null,
+      "status": "PASS",
+      "steps": 1,
+      "task_id": "stub-stale-target",
+      "tokens": 0
+    },
+    {
+      "attempt": 2,
+      "business_ok": true,
+      "elapsed_ms": 0,
+      "evidence": {
+        "observed_status": "STALE_TARGET"
+      },
+      "failure_class": null,
+      "status": "PASS",
+      "steps": 1,
+      "task_id": "stub-stale-target",
+      "tokens": 0
+    },
+    {
+      "attempt": 3,
+      "business_ok": true,
+      "elapsed_ms": 0,
+      "evidence": {
+        "observed_status": "STALE_TARGET"
+      },
+      "failure_class": null,
+      "status": "PASS",
+      "steps": 1,
+      "task_id": "stub-stale-target",
+      "tokens": 0
+    },
+    {
+      "attempt": 1,
+      "business_ok": false,
+      "elapsed_ms": 0,
+      "evidence": {
+        "pixel_changed": true
+      },
+      "failure_class": "postcondition",
+      "status": "FAIL",
+      "steps": 1,
+      "task_id": "stub-business-postcondition",
+      "tokens": 0
+    },
+    {
+      "attempt": 2,
+      "business_ok": false,
+      "elapsed_ms": 0,
+      "evidence": {
+        "pixel_changed": true
+      },
+      "failure_class": "postcondition",
+      "status": "FAIL",
+      "steps": 1,
+      "task_id": "stub-business-postcondition",
+      "tokens": 0
+    },
+    {
+      "attempt": 3,
+      "business_ok": false,
+      "elapsed_ms": 0,
+      "evidence": {
+        "pixel_changed": true
+      },
+      "failure_class": "postcondition",
+      "status": "FAIL",
+      "steps": 1,
+      "task_id": "stub-business-postcondition",
+      "tokens": 0
+    },
+    {
+      "attempt": 1,
+      "business_ok": false,
+      "elapsed_ms": 11,
+      "evidence": {},
+      "failure_class": "timeout",
+      "status": "TIMEOUT",
+      "steps": 0,
+      "task_id": "stub-timeout",
+      "tokens": 0
+    },
+    {
+      "attempt": 2,
+      "business_ok": false,
+      "elapsed_ms": 11,
+      "evidence": {},
+      "failure_class": "timeout",
+      "status": "TIMEOUT",
+      "steps": 0,
+      "task_id": "stub-timeout",
+      "tokens": 0
+    },
+    {
+      "attempt": 3,
+      "business_ok": false,
+      "elapsed_ms": 10,
+      "evidence": {},
+      "failure_class": "timeout",
+      "status": "TIMEOUT",
+      "steps": 0,
+      "task_id": "stub-timeout",
+      "tokens": 0
+    }
+  ],
+  "schema_version": "1.0",
+  "success_rate": 0.5,
+  "success_rate_ci95": [
+    0.2537815976337061,
+    0.7462184023662939
+  ],
+  "successes": 6
+}

@@ -1,12 +1,12 @@
 ---
-doc_id: fusion-osagent/computer-use-runtime-plan
+doc_id: fusion-osagent/plan-computer-use-runtime
 product: fusion-osagent
 class: app
 entry: developer
 doc_type: guide
-title: { zh: "computer-use runtime 演进实施计划", en: "computer-use runtime evolution plan" }
+title: { zh: "Computer-Use 运行时实施计划", en: "Computer-use runtime implementation plan" }
 audience: engineer
-status: draft
+status: review
 version: 1.0.0
 updated: 2026-12-23
 owner: "@dahai"
