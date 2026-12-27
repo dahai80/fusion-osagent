@@ -224,7 +224,13 @@ def _group_alive(pgid: int) -> bool:
 
 def _kill_process_group(pgid: int, grace_seconds: float = 2.0):
     # SIGTERM the verified process group, then SIGKILL after the grace
-    # window. Never signals outside the specific pgid.
+    # window. Never signals outside the specific pgid. Never signals
+    # pgid <= 1 (init / session leaders) or our own group: a corrupted or
+    # adopted registry carrying those would otherwise kill the supervisor
+    # (or, on CI, the runner hosting it).
+    if pgid <= 1 or pgid == os.getpgrp():
+        logger.error(f"refusing to kill protected process group: pgid={pgid}")
+        return
     try:
         os.killpg(pgid, signal.SIGTERM)
     except (ProcessLookupError, PermissionError):

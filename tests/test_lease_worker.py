@@ -179,6 +179,26 @@ class TestPolicy:
 
 
 class TestReconciliation:
+    def test_kill_process_group_never_signals_pg1_or_own_group(self, monkeypatch):
+        # pgid 1 and the supervisor's own group must never be signalled: a
+        # corrupted/adopted registry containing them would otherwise kill
+        # init or the supervisor itself (CI runner died exactly this way).
+        import os_agent.lease_worker as lw
+
+        sent = []
+
+        def fake_killpg(pgid, sig):
+            sent.append((pgid, sig))
+
+        monkeypatch.setattr(lw.os, "killpg", fake_killpg)
+        monkeypatch.setattr(lw.os, "getpgrp", lambda: 4242)
+        monkeypatch.setattr(lw.time, "sleep", lambda s: None)
+        lw._kill_process_group(1)
+        lw._kill_process_group(0)
+        lw._kill_process_group(-1)
+        lw._kill_process_group(4242)
+        assert sent == []
+
     def test_startup_reconciliation_kills_stale_workers(self):
         sup = LeaseSupervisor()
         worker = spawn_lease_worker(["/bin/sleep", "30"], binding=make_binding(), supervisor=sup, lifetime_seconds=60)
