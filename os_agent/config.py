@@ -139,7 +139,9 @@ class OsaConfig:
     # callers must degrade to the legacy UDS/base64 path when unavailable.
     frame_bus_enabled: bool = field(default_factory=lambda: os.environ.get("OSA_FRAME_BUS", "0") == "1")
     frame_bus_slots: int = field(default_factory=lambda: int(os.environ.get("OSA_FRAME_BUS_SLOTS", "32")))
-    frame_bus_stride: int = field(default_factory=lambda: int(os.environ.get("OSA_FRAME_BUS_STRIDE", str(8 * 1024 * 1024))))
+    frame_bus_stride: int = field(
+        default_factory=lambda: int(os.environ.get("OSA_FRAME_BUS_STRIDE", str(8 * 1024 * 1024)))
+    )
 
     def __post_init__(self) -> None:
         # P1 fix: clamp/validate env-driven knobs so a misconfigured negative
