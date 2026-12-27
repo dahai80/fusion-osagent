@@ -61,3 +61,32 @@ def test_capture_script_cli_requires_script_file(tmp_path, monkeypatch):
     with pytest.raises(SystemExit) as exc:
         main()
     assert exc.value.code != 0
+
+
+def test_capture_script_cli_missing_display_size_fails_gracefully(tmp_path, monkeypatch, capsys):
+    script_path = tmp_path / "script.json"
+    script_path.write_text(_script_json())
+
+    def _no_quartz():
+        raise SystemExit("record requires macOS (Quartz) for display size and event tap")
+
+    monkeypatch.setattr("os_agent.cli._main_display_wh", _no_quartz)
+    monkeypatch.setattr(
+        "sys.argv",
+        [
+            "fusion-osagent",
+            "--stub",
+            "capture-script",
+            "--task",
+            "t",
+            "--script",
+            str(script_path),
+            "--out",
+            str(tmp_path / "out"),
+        ],
+    )
+    with pytest.raises(SystemExit) as exc:
+        main()
+    assert exc.value.code == 1
+    payload = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert "error" in payload

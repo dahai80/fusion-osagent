@@ -376,7 +376,12 @@ def _capture_script(task: str, script_path: str, out: str, source_wh_arg: str | 
         w, h = source_wh_arg.lower().split("x")
         source_wh = [int(w), int(h)]
     else:
-        source_wh = _main_display_wh()
+        try:
+            source_wh = _main_display_wh()
+        except SystemExit as e:
+            log.error("capture-script needs a display size: %s", e)
+            print(json.dumps({"error": str(e)}))
+            return 1
     try:
         script = Translator.load(script_path)
     except (OSError, ValueError, KeyError) as e:
