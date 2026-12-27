@@ -282,6 +282,17 @@ fusion-osagent record --task "open Safari and search for fusion" --out ~/osa-dat
 
 需要 macOS 的辅助功能（事件 tap）与屏幕录制（screencapture）权限授予终端宿主。`--source-wh WxH` 可在默认（主显示器）逻辑尺寸不符合捕获空间时覆盖。每次录制会话按指针手势向 `episodes.jsonl` 追加 episode；把 `dexter-train --episodes` 指向存放所有会话的父目录即可。
 
+### 租约门控执行平面（P4）
+
+有副作用的步骤可以运行在可独立击杀的 worker 进程组中，由短生命周期租约治理（`os_agent/lease_worker.py`）：
+
+- `LeaseBinding` — 不可变的 `session_id`/`epoch`/`lease_id`/`operation_id`/`step_id`/`expires_at` 元组；每个门（`enqueue` → `dequeue` → `pre_effect`）都重新检查过期、吊销、epoch 封禁、步骤重放、取消和隔离，按最具体优先排序。
+- `WorkerPolicy` — 不可变的 action/origin/field 允许列表，模型永远无法扩大；敏感动作额外要求新鲜的前置截图和确定性的元素断言。
+- `spawn_lease_worker` — 每个租约一个 `start_new_session` 进程组；`reap_expired` 终止超过有界生命周期的 worker，`reconcile_startup` 击杀上一任 supervisor 遗留的 worker 并隔离其会话。`killpg` 拒绝 `pgid <= 1` 和 supervisor 自己的进程组——损坏的采纳注册表永远不会误杀 init 或 supervisor 本身。
+- 吊销组合 epoch 封禁 + 一次性下游取消；解除隔离要求操作员复核 AND 验证过的排空（排队租约被取消，绝不恢复执行）。
+
+`os_agent/lease_adapter.py` 在其上构建 `LeaseGuardedExecutor`：提交经过 supervisor 门并返回带类型的步骤状态（`queued` / `cancelled` / `executed` / `result_unknown`）——取消应答永远不被当作平台未曾收到请求的证明。`os_agent/p4_acceptance.py` 对仅绑定 loopback 的 fixture 站点（`tests/p4_fixture_site.py`）执行端到端验收演练，带租户隔离标记和独立分步回执：selection → upload → submit → notify，每步由活跃租约门控——被吊销或过期的租约可证明产生零站点副作用。
+
 ## 测试
 
 ```bash

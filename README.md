@@ -346,6 +346,17 @@ fusion-osagent record --task "open Safari and search for fusion" --out ~/osa-dat
 
 Requires macOS with Accessibility (event tap) and Screen Recording (screencapture) permission for the terminal host. `--source-wh WxH` overrides the logical screen size when the default (main display) is wrong for the captured space. Each recorded session appends one episode per pointer gesture to `episodes.jsonl`; point `dexter-train --episodes` at the parent directory holding all sessions.
 
+### Lease-gated execution plane (P4)
+
+Side-effectful steps can run inside independently killed worker process groups governed by short-lived leases (`os_agent/lease_worker.py`):
+
+- `LeaseBinding` — immutable `session_id`/`epoch`/`lease_id`/`operation_id`/`step_id`/`expires_at` tuple; every gate (`enqueue` → `dequeue` → `pre_effect`) re-checks expiry, revocation, epoch bans, step replay, cancellation and quarantine, in most-specific-first order.
+- `WorkerPolicy` — immutable action/origin/field allowlist the model can never widen; sensitive actions additionally require a fresh pre-effect screenshot and a deterministic element assertion.
+- `spawn_lease_worker` — one `start_new_session` process group per lease; `reap_expired` terminates workers past their bounded lifetime, and `reconcile_startup` kills workers adopted from a previous supervisor run before quarantining their sessions. `killpg` refuses `pgid <= 1` and the supervisor's own group — a corrupted adopted registry can never signal init or the supervisor itself.
+- Revocation composes epoch ban + one-shot downstream cancel; unquarantine requires operator review AND a verified drain (queued leases are cancelled, never resumed).
+
+`os_agent/lease_adapter.py` layers `LeaseGuardedExecutor` on top: submits go through the supervisor gates and report typed step states (`queued` / `cancelled` / `executed` / `result_unknown`) — a cancel reply is never treated as proof the platform never saw the request. `os_agent/p4_acceptance.py` runs the end-to-end acceptance drill against a loopback-only fixture site (`tests/p4_fixture_site.py`) with tenant isolation markers and independent per-step receipts: selection → upload → submit → notify, each gated by a live lease, so a revoked or expired lease provably yields zero site effects.
+
 ## Tests
 
 ```bash
