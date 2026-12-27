@@ -264,11 +264,23 @@ class Recorder:
         return rec
 
     @staticmethod
-    def save(rec: Recording, path: str) -> str:
+    def save(rec: Recording, path: str, frame_dir: str | None = None) -> str:
         from pathlib import Path
 
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         Path(path).write_text(rec.to_json())
+        if frame_dir is not None:
+            frames = Path(frame_dir)
+            frames.mkdir(parents=True, exist_ok=True)
+            import base64
+
+            for step in rec.steps:
+                if step.screenshot_b64 is None:
+                    continue
+                (frames / f"step-{step.seq}.jpg").write_bytes(
+                    base64.b64decode(step.screenshot_b64)
+                )
+            log.info("frames persisted: %d to %s", len(rec.steps), frames)
         log.info("recording saved: %s", path)
         return path
 
