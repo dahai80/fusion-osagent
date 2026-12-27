@@ -1,3 +1,19 @@
+---
+doc_id: fusion-osagent/computer-use-runtime-plan
+product: fusion-osagent
+class: app
+entry: developer
+doc_type: guide
+title: { zh: "computer-use runtime 演进实施计划", en: "computer-use runtime evolution plan" }
+audience: engineer
+status: draft
+version: 1.0.0
+updated: 2026-12-23
+owner: "@dahai"
+source_of_truth:
+  - docs/superpowers/plans/2026-12-23-computer-use-runtime.md
+---
+
 # Computer-Use Runtime Implementation Plan
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
