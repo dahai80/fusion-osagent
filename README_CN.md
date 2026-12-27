@@ -157,7 +157,7 @@ n = export_recording(
 
 仅导出指针手势（`click` / `double_click` / `right_click` / `scroll`）——Dexter-1 只建模鼠标动作；`type` / `key` / 拖拽步骤会被跳过并记录日志。输出可通过 fusion-vla 的 `dexter_train.dataset.load_episodes` 校验，并用 `dexter-train --episodes episodes/ ...` 训练（见 fusion-vla README「微调」）。键入的文本不会进入 episodes——键盘步骤整体被排除。
 
-人类演示用 `record` CLI 一条命令打通全链路——真实事件 tap + 逐步截图 + 导出，Ctrl+C 或 SIGTERM 干净停止：
+人类演示用 `record` CLI 一条命令完成全链路——真实事件 tap + 逐步截图 + 导出，Ctrl+C 或 SIGTERM 干净停止：
 
 ```bash
 fusion-osagent record --task "open Safari and search for fusion" --out ~/osa-data/safari-demo
