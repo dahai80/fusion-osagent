@@ -61,10 +61,10 @@ class OsaConfig:
             "FUSION_EXECUTOR_SOCK", os.path.join(os.path.expanduser("~"), ".fusion-executor", "fe.sock")
         )
     )
-    executor_extra_whitelist: list[str] = field(
-        default_factory=lambda: [
-            b.strip() for b in os.environ.get("OSA_EXECUTOR_EXTRA_WHITELIST", "").split(",") if b.strip()
-        ]
+    executor_disable_bundle_allowlist: bool = field(
+        default_factory=lambda: (
+            os.environ.get("OSA_EXECUTOR_DISABLE_BUNDLE_ALLOWLIST", "").strip().lower() in ("1", "true", "yes", "on")
+        )
     )
     browser_sock: str = field(
         default_factory=lambda: os.environ.get(

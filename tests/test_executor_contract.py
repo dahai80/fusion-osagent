@@ -83,19 +83,21 @@ async def test_stub_executor_matches_real_contract():
     assert all(h["ax_position"] == [x, y] for h, (x, y) in zip(hovers, [(5.0, 6.0), (7.0, 8.0)], strict=False))
 
 
-def test_executor_extra_whitelist_from_env(monkeypatch):
-    monkeypatch.setenv("OSA_EXECUTOR_EXTRA_WHITELIST", "com.apple.systempreferences, com.apple.TextEdit")
-    cfg = OsaConfig()
-    assert cfg.executor_extra_whitelist == ["com.apple.systempreferences", "com.apple.TextEdit"]
+def test_executor_disable_bundle_allowlist_from_env(monkeypatch):
+    for val in ("1", "true", "YES", "on"):
+        monkeypatch.setenv("OSA_EXECUTOR_DISABLE_BUNDLE_ALLOWLIST", val)
+        assert OsaConfig().executor_disable_bundle_allowlist is True, val
+    for val in ("", "0", "false", "off"):
+        monkeypatch.setenv("OSA_EXECUTOR_DISABLE_BUNDLE_ALLOWLIST", val)
+        assert OsaConfig().executor_disable_bundle_allowlist is False, val
 
 
-def test_executor_extra_whitelist_empty(monkeypatch):
-    monkeypatch.delenv("OSA_EXECUTOR_EXTRA_WHITELIST", raising=False)
-    cfg = OsaConfig()
-    assert cfg.executor_extra_whitelist == []
+def test_executor_disable_bundle_allowlist_default(monkeypatch):
+    monkeypatch.delenv("OSA_EXECUTOR_DISABLE_BUNDLE_ALLOWLIST", raising=False)
+    assert OsaConfig().executor_disable_bundle_allowlist is False
 
 
-def test_executor_adapter_passes_extra_whitelist(monkeypatch):
+def test_executor_adapter_passes_disable_bundle_allowlist(monkeypatch):
     import sys
     import types
 
@@ -107,9 +109,9 @@ def test_executor_adapter_passes_extra_whitelist(monkeypatch):
         node_tree = None
 
     class FakeExecutor:
-        def __init__(self, sock_path=None, extra_whitelist=None):
+        def __init__(self, sock_path=None, disable_bundle_allowlist=False):
             captured["sock_path"] = sock_path
-            captured["extra_whitelist"] = extra_whitelist
+            captured["disable_bundle_allowlist"] = disable_bundle_allowlist
 
         def gui_action(self, action):
             return FakeResult()
@@ -117,7 +119,11 @@ def test_executor_adapter_passes_extra_whitelist(monkeypatch):
     fake_mod = types.ModuleType("fusion_executor")
     fake_mod.FusionSandboxExecutor = FakeExecutor
     monkeypatch.setitem(sys.modules, "fusion_executor", fake_mod)
-    cfg = OsaConfig(executor_extra_whitelist=["com.apple.systempreferences"])
+    cfg = OsaConfig(executor_disable_bundle_allowlist=True)
     adapter = ExecutorAdapter(cfg)
     adapter._ensure()
-    assert captured["extra_whitelist"] == ["com.apple.systempreferences"]
+    assert captured["disable_bundle_allowlist"] is True
+    cfg2 = OsaConfig()
+    adapter2 = ExecutorAdapter(cfg2)
+    adapter2._ensure()
+    assert captured["disable_bundle_allowlist"] is False

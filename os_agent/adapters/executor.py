@@ -66,12 +66,9 @@ class ExecutorAdapter:
         if self._ex is None:
             from fusion_executor import FusionSandboxExecutor
 
-            extra = list(self.cfg.executor_extra_whitelist or [])
-            if extra:
-                log.info("executor connect sock=%s extra_whitelist=%s", self.cfg.executor_sock, extra)
-            else:
-                log.info("executor connect sock=%s", self.cfg.executor_sock)
-            self._ex = FusionSandboxExecutor(sock_path=self.cfg.executor_sock, extra_whitelist=extra or None)
+            disable = bool(self.cfg.executor_disable_bundle_allowlist)
+            log.info("executor connect sock=%s disable_bundle_allowlist=%s", self.cfg.executor_sock, disable)
+            self._ex = FusionSandboxExecutor(sock_path=self.cfg.executor_sock, disable_bundle_allowlist=disable)
         return self._ex
 
     async def capabilities(self) -> ExecutionCapabilities:
