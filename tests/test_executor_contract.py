@@ -81,3 +81,43 @@ async def test_stub_executor_matches_real_contract():
     assert "at" not in click
     assert scroll["dx"] == 0 and scroll["dy"] == -3 and scroll["at"] == [30.0, 40.0]
     assert all(h["ax_position"] == [x, y] for h, (x, y) in zip(hovers, [(5.0, 6.0), (7.0, 8.0)], strict=False))
+
+
+def test_executor_extra_whitelist_from_env(monkeypatch):
+    monkeypatch.setenv("OSA_EXECUTOR_EXTRA_WHITELIST", "com.apple.systempreferences, com.apple.TextEdit")
+    cfg = OsaConfig()
+    assert cfg.executor_extra_whitelist == ["com.apple.systempreferences", "com.apple.TextEdit"]
+
+
+def test_executor_extra_whitelist_empty(monkeypatch):
+    monkeypatch.delenv("OSA_EXECUTOR_EXTRA_WHITELIST", raising=False)
+    cfg = OsaConfig()
+    assert cfg.executor_extra_whitelist == []
+
+
+def test_executor_adapter_passes_extra_whitelist(monkeypatch):
+    import sys
+    import types
+
+    captured = {}
+
+    class FakeResult:
+        ok = True
+        error = None
+        node_tree = None
+
+    class FakeExecutor:
+        def __init__(self, sock_path=None, extra_whitelist=None):
+            captured["sock_path"] = sock_path
+            captured["extra_whitelist"] = extra_whitelist
+
+        def gui_action(self, action):
+            return FakeResult()
+
+    fake_mod = types.ModuleType("fusion_executor")
+    fake_mod.FusionSandboxExecutor = FakeExecutor
+    monkeypatch.setitem(sys.modules, "fusion_executor", fake_mod)
+    cfg = OsaConfig(executor_extra_whitelist=["com.apple.systempreferences"])
+    adapter = ExecutorAdapter(cfg)
+    adapter._ensure()
+    assert captured["extra_whitelist"] == ["com.apple.systempreferences"]
