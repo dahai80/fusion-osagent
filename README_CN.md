@@ -294,6 +294,16 @@ fusion-osagent capture-script --task "open Safari and search for fusion" \
 
 script JSON 是 `Translator.save`/`Translator.load` 格式（每步 verb + 目标描述 + action 参数）。真实模式用 `screencapture` 抓帧；`--stub` 全离线运行（截图为空、跳过 episode 导出）。编程接口：`EpisodeCollector`（推送观测动作）+ `finish_episodes`，或完整驱动器 `capture_script_episodes(agent, script, ...)`。
 
+### 闭环实测：采集 → 微调 → 评测（2026-12-28）
+
+数据飞轮已在本机端到端实测（真实模型）：
+
+1. **采集**：5 个 Finder 任务脚本（文件行选择、展开列表选择、滚动、视图切换、进子目录返回）走 `capture-script`，产出 13 条 episode。需 fusion-executor ≥ v0.2.40（对无 `kAXPressAction` 的 AX 元素做 HID 点击回退，上游 issue dahai80/fusion-executor#100 已验收）。
+2. **微调**：fusion-vla 的 `dexter_train`（`.venv-server`）在合并后的 episode 根目录上训练 300 步（MPS）——pointer loss 收敛到 ~0。
+3. **评测**：ScreenSpot pointing probe（n=1272，同一 torch/MPS server）：tuned 60.2%/68.9% vs base 61.7%/69.7%（acc@0.05/0.10）——13 条 episode 规模下 grounding 持平；采集侧已全自动，数据量是下一个杠杆。
+
+复现要点：`dexter_train` 要求 `episodes.jsonl` + 帧 JPG **平铺在 episode 根目录**（无 `frames/` 子目录、无任务子目录——合并多跑时需重命名帧）；serve 本地 checkpoint 需伪造 HF cache（`refs/main` = 40 位完整 SHA（`printf` 写入），`snapshots/<同名 SHA>/` → checkpoint）+ `HF_HUB_OFFLINE=1 HF_HUB_CACHE=<fake>`。采集侧：Finder 的 AX 树会间歇性丢焦点窗口（只剩桌面图标）——用 `AXRaise` + `AXMain` 恢复；nearest-match 解析会跳到侧边栏项，列表视图点击 x 坐标避开侧边栏（x ≥ 800）。
+
 ### 租约门控执行平面（P4）
 
 有副作用的步骤可以运行在可独立击杀的 worker 进程组中，由短生命周期租约治理（`os_agent/lease_worker.py`）：

@@ -358,6 +358,16 @@ fusion-osagent capture-script --task "open Safari and search for fusion" \
 
 The script JSON is the `Translator.save`/`Translator.load` format (verb + target description + action params per step). Real mode captures frames with `screencapture`; `--stub` runs fully offline (screenshots empty, episodes skipped). Programmatic use: `EpisodeCollector` (push observed actions) + `finish_episodes`, or `capture_script_episodes(agent, script, ...)` for the full driver.
 
+### Closed loop, live-verified: capture → fine-tune → eval (2026-12-28)
+
+The full data flywheel ran end to end on this machine with real models:
+
+1. **Capture**: 5 Finder task scripts (row selection, expanded-list selection, scroll, view switch, open-subfolder-and-back) through `capture-script` → 13 episodes. Requires fusion-executor ≥ v0.2.40 (HID click fallback for AX elements without `kAXPressAction`, accepted upstream in issue dahai80/fusion-executor#100).
+2. **Fine-tune**: `dexter_train` (fusion-vla, `.venv-server`) on the merged episode root, 300 steps on MPS — pointer loss converged to ~0.
+3. **Eval**: ScreenSpot pointing probe (n=1272, same torch/MPS server): tuned 60.2%/68.9% vs base 61.7%/69.7% (acc@0.05/0.10) — grounding preserved at 13-episode scale; the capture side is now fully automated, so data volume is the remaining lever.
+
+Operational notes for reproducing: `dexter_train` expects `episodes.jsonl` + frame JPGs **flat in the episode root** (no `frames/` subdir, no per-task subdirs — merge and rename frames when combining runs); to serve a local checkpoint, wrap it in a fake HF cache (`refs/main` = full 40-char SHA via `printf`, `snapshots/<same SHA>/` → checkpoint) + `HF_HUB_OFFLINE=1 HF_HUB_CACHE=<fake>`. On the capture side: Finder's AX tree intermittently drops the focused window (only desktop icons remain) — raise the window (`AXRaise` + `AXMain`) to recover; nearest-match AX resolution can jump to sidebar items, so keep click x-coordinates clear of the sidebar (x ≥ 800 in list views).
+
 ### Lease-gated execution plane (P4)
 
 Side-effectful steps can run inside independently killed worker process groups governed by short-lived leases (`os_agent/lease_worker.py`):
