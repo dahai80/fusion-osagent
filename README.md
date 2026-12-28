@@ -364,9 +364,11 @@ The full data flywheel ran end to end on this machine with real models:
 
 1. **Capture**: 5 Finder task scripts (row selection, expanded-list selection, scroll, view switch, open-subfolder-and-back) through `capture-script` → 13 episodes. Requires fusion-executor ≥ v0.2.40 (HID click fallback for AX elements without `kAXPressAction`, accepted upstream in issue dahai80/fusion-executor#100).
 2. **Fine-tune**: `dexter_train` (fusion-vla, `.venv-server`) on the merged episode root, 300 steps on MPS — pointer loss converged to ~0.
-3. **Eval**: ScreenSpot pointing probe (n=1272, same torch/MPS server). Two data points:
+3. **Eval**: ScreenSpot pointing probe (n=1272, same torch/MPS server). Three data points:
    - 13 episodes / 300 steps: 60.2%/68.9% vs base 61.7%/69.7% (acc@0.05/0.10) — grounding preserved.
-   - 110 homogeneous Finder episodes / 400 steps: **39.1%/48.7% — catastrophic forgetting**. Scaling naive SFT on a narrow single-app domain does *not* improve grounding, it destroys general pointing. The capture side is fully automated; the lever is data *diversity* (multi-app episodes) and/or mixing general grounding data into training (replay), plus gentler schedules (`--freeze-vision`, lower LR, early stop).
+   - 110 homogeneous Finder episodes / 400 steps: **39.1%/48.7% — catastrophic forgetting**.
+   - same 110 episodes / 400 steps with `--freeze-vision`: 40.8%/49.6% — freezing the vision tower does *not* help; the forgetting lives in the language/policy head, whose output distribution is rewritten by homogeneous coordinate targets.
+   Conclusion: naive SFT scaling on a narrow single-app domain destroys general pointing. The lever is data *diversity* (multi-app episodes) and/or mixing general grounding data into training (replay), not schedule tricks.
 
 Operational notes for reproducing: `dexter_train` expects `episodes.jsonl` + frame JPGs **flat in the episode root** (no `frames/` subdir, no per-task subdirs — merge and rename frames when combining runs); to serve a local checkpoint, wrap it in a fake HF cache (`refs/main` = full 40-char SHA via `printf`, `snapshots/<same SHA>/` → checkpoint) + `HF_HUB_OFFLINE=1 HF_HUB_CACHE=<fake>`. On the capture side: Finder's AX tree intermittently drops the focused window (only desktop icons remain) — raise the window (`AXRaise` + `AXMain`) to recover; nearest-match AX resolution can jump to sidebar items, so keep click x-coordinates clear of the sidebar (x ≥ 800 in list views).
 

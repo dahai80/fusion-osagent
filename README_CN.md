@@ -300,9 +300,11 @@ script JSON 是 `Translator.save`/`Translator.load` 格式（每步 verb + 目�
 
 1. **采集**：5 个 Finder 任务脚本（文件行选择、展开列表选择、滚动、视图切换、进子目录返回）走 `capture-script`，产出 13 条 episode。需 fusion-executor ≥ v0.2.40（对无 `kAXPressAction` 的 AX 元素做 HID 点击回退，上游 issue dahai80/fusion-executor#100 已验收）。
 2. **微调**：fusion-vla 的 `dexter_train`（`.venv-server`）在合并后的 episode 根目录上训练 300 步（MPS）——pointer loss 收敛到 ~0。
-3. **评测**：ScreenSpot pointing probe（n=1272，同一 torch/MPS server）。两个数据点：
+3. **评测**：ScreenSpot pointing probe（n=1272，同一 torch/MPS server）。三个数据点：
    - 13 条 episode / 300 步：60.2%/68.9% vs base 61.7%/69.7%（acc@0.05/0.10）——grounding 持平。
-   - 110 条同质 Finder episode / 400 步：**39.1%/48.7% —— 灾难性遗忘**。在窄域单 app 数据上朴素加大 SFT 不会提升 grounding，反而摧毁通用指向能力。采集侧已全自动；下一个杠杆是数据**多样性**（多 app episode）和/或混入通用 grounding 数据（replay），以及更温和的训练配置（`--freeze-vision`、更低 LR、早停）。
+   - 110 条同质 Finder episode / 400 步：**39.1%/48.7% —— 灾难性遗忘**。
+   - 同样 110 条 / 400 步但 `--freeze-vision`：40.8%/49.6% —— 冻结 vision tower 无效；遗忘发生在语言/策略头，同质坐标目标重写了其输出分布。
+   结论：窄域单 app 数据朴素加大 SFT 会摧毁通用指向能力。杠杆是数据**多样性**（多 app episode）和/或训练中混入通用 grounding 数据（replay），而非调度技巧。
 
 复现要点：`dexter_train` 要求 `episodes.jsonl` + 帧 JPG **平铺在 episode 根目录**（无 `frames/` 子目录、无任务子目录——合并多跑时需重命名帧）；serve 本地 checkpoint 需伪造 HF cache（`refs/main` = 40 位完整 SHA（`printf` 写入），`snapshots/<同名 SHA>/` → checkpoint）+ `HF_HUB_OFFLINE=1 HF_HUB_CACHE=<fake>`。采集侧：Finder 的 AX 树会间歇性丢焦点窗口（只剩桌面图标）——用 `AXRaise` + `AXMain` 恢复；nearest-match 解析会跳到侧边栏项，列表视图点击 x 坐标避开侧边栏（x ≥ 800）。
 
