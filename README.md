@@ -405,11 +405,12 @@ family takes `ax_label` / `ax_position` in **logical AX points** and
 performs AXPress; `scroll` takes `dx`/`dy` ints plus optional logical
 `at`; `drag`/`hover`/`move_path` post CGEvents in the same logical
 space. `ExecutorAdapter` sends exactly these shapes (no pixel
-conversion) — pinned by `tests/test_executor_contract.py`. Known gap:
-AX elements without `kAXPressAction` (Finder file rows, list rows)
-cannot be clicked — upstream issue
-[E3-click](https://github.com/dahai80/fusion-executor/issues/100)
-requests a HID click-at-point fallback.
+conversion) — pinned by `tests/test_executor_contract.py`. Upstream
+[E3-click](https://github.com/dahai80/fusion-executor/issues/100) is
+fixed in fusion-executor v0.2.40: clicks on AX elements without
+`kAXPressAction` (Finder file rows, list rows) now fall back to a HID
+click at the element center — accepted live from here (Finder
+selection verified changed, guard untouched).
 
 ## Video plane: fusion-shm frame bus (duplex Phase 1)
 

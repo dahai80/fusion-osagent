@@ -340,10 +340,11 @@ pixels_to_points(200.0, 400.0, 2.0)  # (100.0, 200.0)
 `ax_label` / `ax_position`（**逻辑 AX 点**）并执行 AXPress；`scroll`
 接收 `dx`/`dy` 整数 + 可选逻辑 `at`；`drag`/`hover`/`move_path` 在同一
 逻辑空间发 CGEvent。`ExecutorAdapter` 按此发送（不做像素换算），由
-`tests/test_executor_contract.py` 钉死。已知缺口：无 `kAXPressAction`
-的 AX 元素（Finder 文件行、列表行）无法点击——上游 issue
-[E3-click](https://github.com/dahai80/fusion-executor/issues/100)
-请求 HID 坐标点点击回退。
+`tests/test_executor_contract.py` 钉死。上游
+[E3-click](https://github.com/dahai80/fusion-executor/issues/100) 已在
+fusion-executor v0.2.40 修复：无 `kAXPressAction` 的 AX 元素（Finder
+文件行、列表行）点击回退到元素中心的 HID 点击——已从本仓实机验收
+（Finder 选中项确认变化，guard 未动）。
 
 ## 路线图 / 阶段
 
