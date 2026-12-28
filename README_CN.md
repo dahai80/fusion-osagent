@@ -543,6 +543,7 @@ DesktopAgent 接线。
 - **AT1** —— `fusion-autotest` [#11](https://github.com/dahai80/fusion-autotest/issues/11)：单需求 VLM 断言模式（当前 `vlm` 断言整份 PRD；osagent 解析 `vlm_result.json` 缺陷）。
 - **E3（已关闭）** —— `fusion-executor` [#87](https://github.com/dahai80/fusion-executor/issues/87)：后台写入 GuiAction（不移动宿主指针、不抢焦点）。PR #88（v0.2.34，pid 定向 click/type_text/key_press）+ C-13 pid 路径 NSRunningApplication 回退（PR #90，v0.2.35）已在本仓实机验收：bundle allowlist 开启下对非前台 TextEdit 后台输入成功，AX 回读校验通过，前台应用不变。
 - **AT2** —— `fusion-autotest` [#71](https://github.com/dahai80/fusion-autotest/issues/71)：VM guest helper 能力扩展（guest AX 树读取、横向滚动、`focus_app`、per-guest `scale_factor`）。在扩展前 VM 轨道只能是纯视觉定位。
+- **E4（已带 workaround）** —— `fusion-executor` [#102](https://github.com/dahai80/fusion-executor/issues/102)：GUI bundle 白名单（RUN-12）在 fe-pyo3 `PyExecutor` 客户端内强制执行，上游只提供全局 `disable_bundle_allowlist=True` 开关，没有按 bundle 扩展的接口。上游补齐 `extra_allowed_bundle_ids` 之前，osagent 提供 `OSA_EXECUTOR_DISABLE_BUNDLE_ALLOWLIST=1`（显式 opt-in，executor 侧审计记录），用于驱动额外系统应用（如系统设置）做 episode 采集。
 
 ### 全双工路线图依赖（2026-12-26 提交）
 
