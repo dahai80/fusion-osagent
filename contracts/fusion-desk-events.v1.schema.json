@@ -1,0 +1,1029 @@
+{
+  "$defs": {
+    "ActionPreview": {
+      "additionalProperties": false,
+      "properties": {
+        "command_or_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Command Or Text"
+        },
+        "op": {
+          "title": "Op",
+          "type": "string"
+        },
+        "target_app": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target App"
+        },
+        "target_label": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Target Label"
+        }
+      },
+      "required": [
+        "op"
+      ],
+      "title": "ActionPreview",
+      "type": "object"
+    },
+    "ActionTarget": {
+      "additionalProperties": false,
+      "properties": {
+        "ax_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "AX tree element path/id (preferred)",
+          "title": "Ax Id"
+        },
+        "bundle_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "target application bundle id",
+          "title": "Bundle Id"
+        },
+        "display_id": {
+          "default": 0,
+          "description": "macOS display index",
+          "minimum": 0,
+          "title": "Display Id",
+          "type": "integer"
+        },
+        "xy": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "normalized coordinates [x, y] in 0.0..1.0 (fallback when AX unavailable)",
+          "title": "Xy"
+        }
+      },
+      "title": "ActionTarget",
+      "type": "object"
+    },
+    "ApprovalDecision": {
+      "additionalProperties": false,
+      "properties": {
+        "checkpoint_id": {
+          "minLength": 1,
+          "title": "Checkpoint Id",
+          "type": "string"
+        },
+        "decision": {
+          "enum": [
+            "approve",
+            "reject"
+          ],
+          "title": "Decision",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "voice",
+            "local_ui",
+            "remote_ui"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "checkpoint_id",
+        "decision",
+        "source"
+      ],
+      "title": "ApprovalDecision",
+      "type": "object"
+    },
+    "ControlPreemptEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "cancel_before_seq": {
+          "description": "drop every pending action with seq <= this value",
+          "minimum": 0,
+          "title": "Cancel Before Seq",
+          "type": "integer"
+        },
+        "clear_overlay": {
+          "default": true,
+          "description": "clear the transparent overlay layer now",
+          "title": "Clear Overlay",
+          "type": "boolean"
+        },
+        "event_id": {
+          "description": "globally unique event id (ULID/UUIDv7 recommended)",
+          "minLength": 8,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "flush_tts": {
+          "default": true,
+          "description": "flush local and remote TTS playback buffers now",
+          "title": "Flush Tts",
+          "type": "boolean"
+        },
+        "new_plan_epoch": {
+          "description": "epoch taking effect immediately after the preempt",
+          "minimum": 1,
+          "title": "New Plan Epoch",
+          "type": "integer"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "maxLength": 256,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "seq": {
+          "description": "monotonic per-session sequence number",
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "session_id": {
+          "description": "single control session id",
+          "minLength": 1,
+          "title": "Session Id",
+          "type": "string"
+        },
+        "source": {
+          "enum": [
+            "barge_in",
+            "physical_input",
+            "remote_stop",
+            "hotkey_esc",
+            "watchdog"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "trace_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "cross-component trace id",
+          "title": "Trace Id"
+        },
+        "ts_ms": {
+          "description": "UTC epoch milliseconds",
+          "minimum": 0,
+          "title": "Ts Ms",
+          "type": "integer"
+        },
+        "type": {
+          "const": "control.preempt",
+          "default": "control.preempt",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id",
+        "session_id",
+        "seq",
+        "ts_ms",
+        "source",
+        "new_plan_epoch",
+        "cancel_before_seq"
+      ],
+      "title": "ControlPreemptEvent",
+      "type": "object"
+    },
+    "HumanActionTrace": {
+      "additionalProperties": false,
+      "properties": {
+        "delta_ms": {
+          "description": "ms from preempt to human completing the correction",
+          "minimum": 0,
+          "title": "Delta Ms",
+          "type": "integer"
+        },
+        "keys": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Keys"
+        },
+        "op": {
+          "enum": [
+            "click",
+            "double_click",
+            "right_click",
+            "drag",
+            "type",
+            "hotkey",
+            "scroll"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "text_redacted": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "redacted input text; never raw text",
+          "title": "Text Redacted"
+        },
+        "xy": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Xy"
+        }
+      },
+      "required": [
+        "op",
+        "delta_ms"
+      ],
+      "title": "HumanActionTrace",
+      "type": "object"
+    },
+    "OsActionEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "event_id": {
+          "description": "globally unique event id (ULID/UUIDv7 recommended)",
+          "minLength": 8,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "keys": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 8,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Keys"
+        },
+        "op": {
+          "enum": [
+            "click",
+            "double_click",
+            "right_click",
+            "drag",
+            "type",
+            "hotkey",
+            "scroll",
+            "focus_app"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "plan_epoch": {
+          "description": "see os_agent.epoch_gate fence; stale epochs are dropped",
+          "minimum": 0,
+          "title": "Plan Epoch",
+          "type": "integer"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "scroll_delta": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "integer"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "[dx, dy]",
+          "title": "Scroll Delta"
+        },
+        "seq": {
+          "description": "monotonic per-session sequence number",
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "session_id": {
+          "description": "single control session id",
+          "minLength": 1,
+          "title": "Session Id",
+          "type": "string"
+        },
+        "speed": {
+          "default": "balanced",
+          "enum": [
+            "deliberate",
+            "balanced",
+            "fast"
+          ],
+          "title": "Speed",
+          "type": "string"
+        },
+        "step_id": {
+          "minLength": 1,
+          "title": "Step Id",
+          "type": "string"
+        },
+        "target": {
+          "$ref": "#/$defs/ActionTarget"
+        },
+        "text": {
+          "anyOf": [
+            {
+              "maxLength": 4000,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Text"
+        },
+        "timeout_ms": {
+          "default": 3000,
+          "maximum": 30000,
+          "minimum": 100,
+          "title": "Timeout Ms",
+          "type": "integer"
+        },
+        "trace_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "cross-component trace id",
+          "title": "Trace Id"
+        },
+        "ts_ms": {
+          "description": "UTC epoch milliseconds",
+          "minimum": 0,
+          "title": "Ts Ms",
+          "type": "integer"
+        },
+        "type": {
+          "const": "os.action",
+          "default": "os.action",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id",
+        "session_id",
+        "seq",
+        "ts_ms",
+        "step_id",
+        "plan_epoch",
+        "op",
+        "target"
+      ],
+      "title": "OsActionEvent",
+      "type": "object"
+    },
+    "OsOverlayEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "bbox": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "normalized bounding box [x, y, w, h], each in 0.0..1.0",
+          "title": "Bbox"
+        },
+        "color_hex": {
+          "default": "#00E5FF",
+          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "title": "Color Hex",
+          "type": "string"
+        },
+        "display_id": {
+          "default": 0,
+          "minimum": 0,
+          "title": "Display Id",
+          "type": "integer"
+        },
+        "event_id": {
+          "description": "globally unique event id (ULID/UUIDv7 recommended)",
+          "minLength": 8,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "label": {
+          "anyOf": [
+            {
+              "maxLength": 120,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Label"
+        },
+        "op": {
+          "enum": [
+            "circle",
+            "rect",
+            "arrow",
+            "pointer",
+            "text",
+            "clear"
+          ],
+          "title": "Op",
+          "type": "string"
+        },
+        "overlay_id": {
+          "minLength": 1,
+          "title": "Overlay Id",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "seq": {
+          "description": "monotonic per-session sequence number",
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "session_id": {
+          "description": "single control session id",
+          "minLength": 1,
+          "title": "Session Id",
+          "type": "string"
+        },
+        "trace_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "cross-component trace id",
+          "title": "Trace Id"
+        },
+        "ts_ms": {
+          "description": "UTC epoch milliseconds",
+          "minimum": 0,
+          "title": "Ts Ms",
+          "type": "integer"
+        },
+        "ttl_ms": {
+          "default": 5000,
+          "maximum": 60000,
+          "minimum": 200,
+          "title": "Ttl Ms",
+          "type": "integer"
+        },
+        "type": {
+          "const": "os.overlay",
+          "default": "os.overlay",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id",
+        "session_id",
+        "seq",
+        "ts_ms",
+        "overlay_id",
+        "op"
+      ],
+      "title": "OsOverlayEvent",
+      "type": "object"
+    },
+    "SafetyApprovalRequiredEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "checkpoint_id": {
+          "minLength": 1,
+          "title": "Checkpoint Id",
+          "type": "string"
+        },
+        "default_on_timeout": {
+          "const": "reject",
+          "default": "reject",
+          "title": "Default On Timeout",
+          "type": "string"
+        },
+        "event_id": {
+          "description": "globally unique event id (ULID/UUIDv7 recommended)",
+          "minLength": 8,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "expires_at_ms": {
+          "description": "approval deadline, UTC epoch ms",
+          "minimum": 0,
+          "title": "Expires At Ms",
+          "type": "integer"
+        },
+        "pending_action": {
+          "$ref": "#/$defs/ActionPreview"
+        },
+        "plan_epoch": {
+          "minimum": 0,
+          "title": "Plan Epoch",
+          "type": "integer"
+        },
+        "risk_category": {
+          "enum": [
+            "external_send",
+            "file_delete",
+            "shell_exec",
+            "system_setting",
+            "payment",
+            "credential_window"
+          ],
+          "title": "Risk Category",
+          "type": "string"
+        },
+        "risk_level": {
+          "enum": [
+            "medium",
+            "high",
+            "critical"
+          ],
+          "title": "Risk Level",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "seq": {
+          "description": "monotonic per-session sequence number",
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "session_id": {
+          "description": "single control session id",
+          "minLength": 1,
+          "title": "Session Id",
+          "type": "string"
+        },
+        "summary": {
+          "description": "confirmation copy for popup and TTS",
+          "maxLength": 300,
+          "minLength": 1,
+          "title": "Summary",
+          "type": "string"
+        },
+        "trace_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "cross-component trace id",
+          "title": "Trace Id"
+        },
+        "ts_ms": {
+          "description": "UTC epoch milliseconds",
+          "minimum": 0,
+          "title": "Ts Ms",
+          "type": "integer"
+        },
+        "type": {
+          "const": "safety.approval_required",
+          "default": "safety.approval_required",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id",
+        "session_id",
+        "seq",
+        "ts_ms",
+        "checkpoint_id",
+        "plan_epoch",
+        "risk_level",
+        "risk_category",
+        "summary",
+        "pending_action",
+        "expires_at_ms"
+      ],
+      "title": "SafetyApprovalRequiredEvent",
+      "type": "object"
+    },
+    "UserInputEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "approval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ApprovalDecision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "required when modality=approval_decision"
+        },
+        "event_id": {
+          "description": "globally unique event id (ULID/UUIDv7 recommended)",
+          "minLength": 8,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "is_final": {
+          "default": false,
+          "description": "whether streaming recognition finished this clause",
+          "title": "Is Final",
+          "type": "boolean"
+        },
+        "modality": {
+          "enum": [
+            "audio_transcript",
+            "text",
+            "approval_decision"
+          ],
+          "title": "Modality",
+          "type": "string"
+        },
+        "mode": {
+          "description": "takeover execution or transparent overlay guidance",
+          "enum": [
+            "act",
+            "guide"
+          ],
+          "title": "Mode",
+          "type": "string"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "seq": {
+          "description": "monotonic per-session sequence number",
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "session_id": {
+          "description": "single control session id",
+          "minLength": 1,
+          "title": "Session Id",
+          "type": "string"
+        },
+        "text": {
+          "default": "",
+          "description": "incremental or final text instruction",
+          "maxLength": 4000,
+          "title": "Text",
+          "type": "string"
+        },
+        "trace_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "cross-component trace id",
+          "title": "Trace Id"
+        },
+        "ts_ms": {
+          "description": "UTC epoch milliseconds",
+          "minimum": 0,
+          "title": "Ts Ms",
+          "type": "integer"
+        },
+        "type": {
+          "const": "user.input",
+          "default": "user.input",
+          "title": "Type",
+          "type": "string"
+        },
+        "utterance_id": {
+          "description": "id linking all frames of one streamed utterance",
+          "minLength": 1,
+          "title": "Utterance Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id",
+        "session_id",
+        "seq",
+        "ts_ms",
+        "mode",
+        "modality",
+        "utterance_id"
+      ],
+      "title": "UserInputEvent",
+      "type": "object"
+    },
+    "VlaCorrectionCapturedEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "ax_snapshot_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Ax Snapshot Sha256",
+          "type": "string"
+        },
+        "event_id": {
+          "description": "globally unique event id (ULID/UUIDv7 recommended)",
+          "minLength": 8,
+          "title": "Event Id",
+          "type": "string"
+        },
+        "frame_sha256": {
+          "pattern": "^[0-9a-f]{64}$",
+          "title": "Frame Sha256",
+          "type": "string"
+        },
+        "human_action": {
+          "$ref": "#/$defs/HumanActionTrace"
+        },
+        "privacy_masked": {
+          "const": true,
+          "default": true,
+          "description": "hard gate: only frames whose sensitive windows are already masked may enter training capture",
+          "title": "Privacy Masked",
+          "type": "boolean"
+        },
+        "rejected_step_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rejected Step Id"
+        },
+        "schema_version": {
+          "const": "1.0",
+          "default": "1.0",
+          "title": "Schema Version",
+          "type": "string"
+        },
+        "seq": {
+          "description": "monotonic per-session sequence number",
+          "minimum": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "session_id": {
+          "description": "single control session id",
+          "minLength": 1,
+          "title": "Session Id",
+          "type": "string"
+        },
+        "shm_frame_slot": {
+          "description": "ring buffer slot index",
+          "minimum": 0,
+          "title": "Shm Frame Slot",
+          "type": "integer"
+        },
+        "shm_ring_name": {
+          "description": "fusion-shm ring buffer segment name",
+          "minLength": 1,
+          "title": "Shm Ring Name",
+          "type": "string"
+        },
+        "trace_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "cross-component trace id",
+          "title": "Trace Id"
+        },
+        "ts_ms": {
+          "description": "UTC epoch milliseconds",
+          "minimum": 0,
+          "title": "Ts Ms",
+          "type": "integer"
+        },
+        "type": {
+          "const": "vla.correction_captured",
+          "default": "vla.correction_captured",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "required": [
+        "event_id",
+        "session_id",
+        "seq",
+        "ts_ms",
+        "shm_ring_name",
+        "shm_frame_slot",
+        "frame_sha256",
+        "ax_snapshot_sha256",
+        "human_action"
+      ],
+      "title": "VlaCorrectionCapturedEvent",
+      "type": "object"
+    }
+  },
+  "$id": "https://fusion.local/schemas/fusion-desk-events.v1.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "discriminator": {
+    "mapping": {
+      "control.preempt": "#/$defs/ControlPreemptEvent",
+      "os.action": "#/$defs/OsActionEvent",
+      "os.overlay": "#/$defs/OsOverlayEvent",
+      "safety.approval_required": "#/$defs/SafetyApprovalRequiredEvent",
+      "user.input": "#/$defs/UserInputEvent",
+      "vla.correction_captured": "#/$defs/VlaCorrectionCapturedEvent"
+    },
+    "propertyName": "type"
+  },
+  "oneOf": [
+    {
+      "$ref": "#/$defs/UserInputEvent"
+    },
+    {
+      "$ref": "#/$defs/ControlPreemptEvent"
+    },
+    {
+      "$ref": "#/$defs/OsActionEvent"
+    },
+    {
+      "$ref": "#/$defs/OsOverlayEvent"
+    },
+    {
+      "$ref": "#/$defs/SafetyApprovalRequiredEvent"
+    },
+    {
+      "$ref": "#/$defs/VlaCorrectionCapturedEvent"
+    }
+  ]
+}
