@@ -161,7 +161,11 @@ class VoiceConsumer:
         )
         dropped = self._drain_queue()
         if event.clear_overlay:
-            self._driver.clear_overlays()
+            # Overlay cleanup must never abort the preempt path mid-flight.
+            try:
+                self._driver.clear_overlays()
+            except Exception:
+                log.warning("voice driver overlay clear failed", exc_info=True)
             self._overlays.clear_all()
         log.info("remote preempt applied source=%s new_epoch=%d dropped=%d", event.source, new_epoch, dropped)
 
@@ -176,10 +180,15 @@ class VoiceConsumer:
 
         meta = self._frame_source.latest_frame_meta() if self._frame_source is not None else None
         if meta is not None:
+            try:
+                ax_sha = self._driver.capture_ax_snapshot_sha256()
+            except Exception:
+                ax_sha = ""
+                log.warning("voice driver ax snapshot capture failed", exc_info=True)
             self._pending_correction = _PreemptContext(
                 rejected_step_id=rejected_step,
                 frame_meta=meta,
-                ax_snapshot_sha256=self._driver.capture_ax_snapshot_sha256(),
+                ax_snapshot_sha256=ax_sha,
             )
         preempt_ev = ControlPreemptEvent(
             event_id=uuid.uuid4().hex,

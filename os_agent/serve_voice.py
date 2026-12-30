@@ -27,6 +27,12 @@ class StubActionDriver:
             return {"ok": False, "interrupted": True}
         return {"ok": True}
 
+    def clear_overlays(self) -> None:
+        return
+
+    def capture_ax_snapshot_sha256(self) -> str:
+        return ""
+
 
 class ExecutorDriver:
     name = "executor-voice"
@@ -43,6 +49,22 @@ class ExecutorDriver:
         if not should_continue():
             return {"ok": False, "interrupted": True}
         return {"ok": True}
+
+    def clear_overlays(self) -> None:
+        # The executor adapter has no overlay surface yet; clearing is a
+        # consumer-side no-op until it does. Never raise from here: preempt
+        # handlers must complete.
+        log.debug("voice executor overlay clear requested (no-op)")
+
+    def capture_ax_snapshot_sha256(self) -> str:
+        capture = getattr(self._adapter, "capture_ax_snapshot_sha256", None)
+        if capture is None:
+            return ""
+        try:
+            return str(capture())
+        except Exception:
+            log.warning("voice executor ax snapshot capture failed", exc_info=True)
+            return ""
 
 
 def _driver(cfg: OsaConfig) -> ActionDriver:
