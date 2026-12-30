@@ -60,6 +60,11 @@ jobs:
           source .venv/bin/activate
           ruff check . --output-format=github
 
+      - name: Voice event schema drift gate
+        run: |
+          source .venv/bin/activate
+          python scripts/export_voice_contracts.py --check
+
       # ruff >= 0.14 also formats Python code blocks in Markdown — keep the
       # format gate on the same declared range (ruff>=0.6) as local dev (issue #17).
       - name: Ruff format gate
