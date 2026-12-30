@@ -306,7 +306,9 @@ script JSON 是 `Translator.save`/`Translator.load` 格式（每步 verb + 目�
    - 同样 110 条 / 400 步但 `--freeze-vision`：40.8%/49.6% —— 冻结 vision tower 无效；遗忘发生在语言/策略头，同质坐标目标重写了其输出分布。
    - 178 条多 app episode（97 Finder + 45 TextEdit + 36 系统设置）/ 400 步：**34.6%/42.6% —— 多样性假设被否**；同样的坐标监督 SFT 下，多 app 混合遗忘得**更多**而非更少。
    - 同样 178 条 episode 混入 5000 条 OS-Atlas grounding episode 做 replay / 400 步：**55.0%/63.7% —— replay 混合有效**：比纯多 app 回升 20.4pt，距 base 仅 6.7pt（中位距离 0.032——多数样本完全恢复，长尾拖累）。
-   结论：遗忘是小训练预算下全量重写策略头的**结构性**问题，app 多样性救不了；对症解法是**把通用 grounding 数据 replay 混入 SFT 数据流**（已实测确认）。加大 replay 比例（更多 OS-Atlas 或交错的通用 grounding 数据）是收掉剩余差距的路径；策略头参数高效适配（LoRA/adapter）是备选。
+   - 把同样 178 条 episode 稀释进 20000 条 OS-Atlas / 400 步：49.4%/57.9% —— 固定步数预算下 replay 比例**非单调**：池子越大，同样的 400 次更新摊到从不重复的样本上，gui episode 总共只被采到约 3.5 次。replay1 的 ~1:28 gui:replay 配比才是更优工作点。
+   - 兄弟项目 fusion-vla 轨道的参照点：61171 条 OS-Atlas 单独 / 2000 步 = 61.7% acc@0.05 —— 与 base 完全持平。通用 grounding 数据在足够规模**加重复**下能完整保住指向能力。
+   结论：遗忘是小训练预算下全量重写策略头的**结构性**问题，app 多样性救不了；对症解法是**把通用 grounding 数据 replay 混入 SFT 数据流**（已实测确认）。固定预算下两种成分都需要重复——下一个实验是 replay1 配比放大到 ~2000 步。策略头参数高效适配（LoRA/adapter）是备选。
 
 复现要点：`dexter_train` 要求 `episodes.jsonl` + 帧 JPG **平铺在 episode 根目录**（无 `frames/` 子目录、无任务子目录——合并多跑时需重命名帧）；serve 本地 checkpoint 需伪造 HF cache（`refs/main` = 40 位完整 SHA（`printf` 写入），`snapshots/<同名 SHA>/` → checkpoint）+ `HF_HUB_OFFLINE=1 HF_HUB_CACHE=<fake>`。采集侧：Finder 的 AX 树会间歇性丢焦点窗口（只剩桌面图标）——用 `AXRaise` + `AXMain` 恢复；nearest-match 解析会跳到侧边栏项，列表视图点击 x 坐标避开侧边栏（x ≥ 800）。
 
