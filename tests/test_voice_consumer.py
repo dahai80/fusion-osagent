@@ -2,10 +2,9 @@ import asyncio
 import json
 import time
 
-from os_agent.voice_consumer import VoiceConsumer
-from os_agent.voice_events import parse_event
-
 import pytest
+
+from os_agent.voice_consumer import VoiceConsumer
 
 
 class FakeDriver:

@@ -108,7 +108,7 @@ def test_latest_frame_meta_tracks_sha_and_key():
 
 def test_latest_frame_meta_advances_with_each_publish():
     bus = make_bus()
-    k1 = bus.publish_frame(b"\x01" * 16, width=2, height=2, seq=1, ts_ms=1, keyframe=True, changed_pct=0.0)
+    bus.publish_frame(b"\x01" * 16, width=2, height=2, seq=1, ts_ms=1, keyframe=True, changed_pct=0.0)
     k2 = bus.publish_frame(b"\x02" * 16, width=2, height=2, seq=2, ts_ms=2, keyframe=True, changed_pct=0.0)
     assert bus.latest_frame_meta()["write_seq"] == k2[1]
 

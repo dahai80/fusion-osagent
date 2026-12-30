@@ -16,7 +16,6 @@ import re
 from dataclasses import dataclass
 
 import numpy as np
-
 from fusion_core import get_logger
 
 log = get_logger("os_agent.privacy_mask")

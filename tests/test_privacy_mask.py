@@ -1,7 +1,6 @@
 import hashlib
 
 import numpy as np
-import pytest
 
 from os_agent.privacy_mask import VisibleWindowRect, apply_mask
 

@@ -255,7 +255,10 @@ class VoiceConsumer:
             try:
                 # Gate 3: the driver polls is_epoch_current between steps so
                 # a mid-action preempt truncates at step granularity.
-                should_continue = lambda ep=action.plan_epoch: self._gate.is_epoch_current(ep)
+                plan_epoch = action.plan_epoch
+
+                def should_continue(ep: int = plan_epoch) -> bool:
+                    return self._gate.is_epoch_current(ep)
                 result = await self._driver.execute(self._to_dispatch(action), should_continue)
                 if not result.get("ok"):
                     log.info(
