@@ -7,8 +7,8 @@ doc_type: changelog
 title: { zh: "fusion-osagent 变更日志", en: "fusion-osagent changelog" }
 audience: engineer
 status: draft
-version: 1.1.4
-updated: 2026-12-24
+version: 1.1.5
+updated: 2026-12-30
 owner: "@dahai"
 source_of_truth:
   - CHANGELOG.md
@@ -20,7 +20,12 @@ All notable changes to fusion-osagent are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.1.5] - 2026-12-30
+
+### Added
+
+- Add the voice control plane consumer (PR #24): `os_agent/voice_consumer.py` consumes fusion-shm FrameBus voice events behind the epoch-gate three-gate fencing (enqueue → dequeue → pre-effect), with `os_agent/voice_overlay.py` overlay rendering and a window-level fail-closed privacy mask (`os_agent/privacy_mask.py`) — no usable mask plane means no pixels leave the process. Deterministic acceptance groups in `tests/test_voice_consumer.py` and `tests/test_voice_integration.py`; `numpy` added as an explicit runtime dependency for the mask plane.
+- Add the voice event schema drift gate (PR #23): `scripts/export_voice_contracts.py --check` runs in CI and fails the build when the exported voice contracts drift from the committed schema.
 
 ### Fixed
 

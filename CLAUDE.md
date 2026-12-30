@@ -7,7 +7,7 @@ doc_type: guide
 title: { zh: "fusion-osagent Claude 工作指南", en: "fusion-osagent CLAUDE guide" }
 audience: engineer
 status: draft
-version: 1.1.4
+version: 1.1.5
 updated: 2026-12-11
 owner: "@dahai"
 source_of_truth:

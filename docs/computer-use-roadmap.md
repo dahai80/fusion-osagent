@@ -7,7 +7,7 @@ doc_type: guide
 title: { zh: "Computer-use runtime 验证路线图", en: "Computer-use runtime verification roadmap" }
 audience: engineer
 status: draft
-version: 1.1.4
+version: 1.1.5
 updated: 2026-12-24
 owner: "@dahai"
 source_of_truth:

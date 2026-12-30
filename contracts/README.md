@@ -1,3 +1,19 @@
+---
+doc_id: fusion-osagent/voice-contracts
+product: fusion-osagent
+class: app
+entry: developer
+doc_type: guide
+title: { zh: "fusion-desk 语音事件契约", en: "fusion-desk voice event contracts" }
+audience: engineer
+status: stable
+version: 1.1.5
+updated: 2026-12-30
+owner: "@dahai"
+source_of_truth:
+  - contracts/README.md
+---
+
 # fusion-desk voice event contracts
 
 Single source of truth for the six voice-control events shared by

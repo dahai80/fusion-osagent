@@ -7,7 +7,7 @@ doc_type: architecture
 title: { zh: "fusion-osagent 架构", en: "fusion-osagent architecture" }
 audience: engineer
 status: draft
-version: 1.1.4
+version: 1.1.5
 updated: 2026-12-24
 owner: "@dahai"
 source_of_truth:
