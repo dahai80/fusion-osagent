@@ -450,6 +450,8 @@ def main(argv: list[str] | None = None) -> None:
         default=None,
         help="logical screen size WxH (default: main display size)",
     )
+    p_voice = sub.add_parser("serve-voice", help="run the voice control-plane UDS service (review-1230)")
+    p_voice.add_argument("--socket", required=True, help="UDS socket path to listen on")
     p_serve = sub.add_parser("serve-metrics", help="run a Prometheus scrape endpoint (/metrics)")
     p_serve.add_argument("--host", default="127.0.0.1", help="bind host (default localhost)")
     p_serve.add_argument(
@@ -511,6 +513,10 @@ def main(argv: list[str] | None = None) -> None:
         sys.exit(_record(args.task, args.out, args.source_wh))
     if args.cmd == "capture-script":
         sys.exit(_capture_script(args.task, args.script, args.out, args.source_wh, args.stub))
+    if args.cmd == "serve-voice":
+        from os_agent.serve_voice import run_serve_voice
+
+        sys.exit(asyncio.run(run_serve_voice(args.socket, stub=args.stub)))
     if args.cmd == "serve-metrics":
         sys.exit(asyncio.run(_serve_metrics(args.host, args.port, args.stub)))
 

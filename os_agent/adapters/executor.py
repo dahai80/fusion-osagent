@@ -105,6 +105,9 @@ class ExecutorAdapter:
             return unavailable_capabilities(guest=False, error_code="ERR_INVALID_CAPABILITIES")
         return capabilities
 
+    async def run(self, action: dict) -> dict:
+        return await self._run(action)
+
     async def _run(self, action: dict) -> dict:
         raw_timeout = self.cfg.step_timeout_ms / 1000.0
         timeout = max(raw_timeout, 5.0)

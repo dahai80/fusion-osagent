@@ -49,6 +49,7 @@ class VoiceServer:
             w.close()
         await asyncio.gather(*(w.wait_closed() for w in list(self._clients)), return_exceptions=True)
         self._clients.clear()
+        await self._consumer.close()
         if self._server is not None:
             self._server.close()
             await self._server.wait_closed()
