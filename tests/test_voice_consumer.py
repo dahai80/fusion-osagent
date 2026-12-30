@@ -159,9 +159,7 @@ async def test_correction_captured_within_window(consumer):
         {"ring_name": "fusion_shm_display0", "slot_index": 2, "write_seq": 7, "sha256_hex": "a" * 64}
     )
     await c.on_physical_preempt(source="physical_input")
-    await c.on_human_correction_recorded(
-        {"op": "click", "xy": (0.3, 0.4), "delta_ms": 800}
-    )
+    await c.on_human_correction_recorded({"op": "click", "xy": (0.3, 0.4), "delta_ms": 800})
     await asyncio.sleep(0)
     assert len(published) == 2
     corr = published[1]
@@ -203,7 +201,5 @@ async def test_malformed_line_rejected_not_fatal(consumer):
 
 async def test_unknown_event_type_rejected(consumer):
     c, drv = consumer
-    await c.handle_raw_line(
-        json.dumps(_base("user.unknown", seq=1))
-    )
+    await c.handle_raw_line(json.dumps(_base("user.unknown", seq=1)))
     assert drv.dispatched == []

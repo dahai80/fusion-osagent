@@ -24,7 +24,6 @@ from os_agent.voice_events import parse_event
 def parse_event_json(raw: dict):
     import json
 
-
     return parse_event(json.dumps(raw))
 
 
@@ -48,9 +47,7 @@ async def test_group1_old_epoch_zero_leakage():
     await asyncio.sleep(0.01)  # worker picked slow-1, blocked in execute
 
     await c.handle_event(
-        parse_event_json(
-            _base("control.preempt", seq=10, source="remote_stop", new_plan_epoch=2, cancel_before_seq=5)
-        )
+        parse_event_json(_base("control.preempt", seq=10, source="remote_stop", new_plan_epoch=2, cancel_before_seq=5))
     )
     drv.hold_dispatch.set()
     await c.drain_idle()
@@ -78,8 +75,10 @@ async def test_group2_fail_closed_masking_into_ring():
     # Sensitive window covering the right half; mask BEFORE publish.
     masked, n = apply_mask(
         frame,
-        [VisibleWindowRect("com.apple.Finder", "Finder", (0.0, 0.0, 0.5, 1.0)),
-         VisibleWindowRect("com.1password.1password", "1Password", (0.5, 0.0, 0.5, 1.0))],
+        [
+            VisibleWindowRect("com.apple.Finder", "Finder", (0.0, 0.0, 0.5, 1.0)),
+            VisibleWindowRect("com.1password.1password", "1Password", (0.5, 0.0, 0.5, 1.0)),
+        ],
     )
     assert n == 1
     assert masked[:, w // 2 :, :3].max() == 0
@@ -109,9 +108,7 @@ async def test_group3_correction_binding_end_to_end():
         "s1",
         drv,
         await _publish_sink(published),
-        FakeFrameSource(
-            {"ring_name": "osagent_frame_bus", "slot_index": 3, "write_seq": 42, "sha256_hex": "c" * 64}
-        ),
+        FakeFrameSource({"ring_name": "osagent_frame_bus", "slot_index": 3, "write_seq": 42, "sha256_hex": "c" * 64}),
     )
     await c.on_physical_preempt(source="physical_input", reason="mouse_takeover")
     await c.on_human_correction_recorded({"op": "click", "xy": (0.42, 0.6), "delta_ms": 1200})

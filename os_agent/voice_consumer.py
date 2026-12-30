@@ -163,9 +163,7 @@ class VoiceConsumer:
         if event.clear_overlay:
             self._driver.clear_overlays()
             self._overlays.clear_all()
-        log.info(
-            "remote preempt applied source=%s new_epoch=%d dropped=%d", event.source, new_epoch, dropped
-        )
+        log.info("remote preempt applied source=%s new_epoch=%d dropped=%d", event.source, new_epoch, dropped)
 
     async def on_physical_preempt(self, source: str = "physical_input", reason: str | None = None) -> None:
         # CGEventTap / barge-in path: bump the fence, wipe state, freeze the
@@ -259,6 +257,7 @@ class VoiceConsumer:
 
                 def should_continue(ep: int = plan_epoch) -> bool:
                     return self._gate.is_epoch_current(ep)
+
                 result = await self._driver.execute(self._to_dispatch(action), should_continue)
                 if not result.get("ok"):
                     log.info(

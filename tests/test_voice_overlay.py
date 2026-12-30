@@ -16,9 +16,7 @@ def _base(**kw) -> dict:
 async def test_draw_renders_and_auto_expires():
     driver = StubOverlayDriver()
     mgr = OverlayManager(driver)
-    await mgr.handle(
-        OsOverlayEvent(**_base(overlay_id="ov1", op="rect", bbox=(0.1, 0.1, 0.2, 0.2), ttl_ms=200))
-    )
+    await mgr.handle(OsOverlayEvent(**_base(overlay_id="ov1", op="rect", bbox=(0.1, 0.1, 0.2, 0.2), ttl_ms=200)))
     assert driver.rendered == [("ov1", "rect", (0.1, 0.1, 0.2, 0.2))]
     await __import__("asyncio").sleep(0.3)
     assert driver.cleared_displays == [0]
