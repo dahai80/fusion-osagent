@@ -40,6 +40,7 @@ class FrameBus:
         self.stride = stride
         self._epoch = 0
         self._ring = None
+        self._latest_meta: dict | None = None
         self._binding = binding if binding is not None else _load_binding()
         if not self._binding:
             self.available = False
@@ -99,12 +100,29 @@ class FrameBus:
             int(round(changed_pct * 100)),
         )
         try:
-            return self._ring.publish(header + bgra, self._epoch, int(time.time() * 1000), 3000)
+            key = self._ring.publish(header + bgra, self._epoch, int(time.time() * 1000), 3000)
         except Exception as e:
             # A busy ring is backpressure, not corruption: drop the frame, the
             # SCK stream keeps producing and a keyframe follows within 2s.
             log.info("publish dropped (ring busy/error): %s", e)
             return None
+        # Correction binding (review-1230 Phase 2): record the latest
+        # successfully published frame so a physical preempt can freeze the
+        # evidence a vla.correction_captured sample needs.
+        import hashlib
+
+        self._latest_meta = {
+            "ring_name": "osagent_frame_bus",
+            "slot_index": int(key[0]),
+            "write_seq": int(key[1]),
+            "seq": seq,
+            "ts_ms": ts_ms,
+            "sha256_hex": hashlib.sha256(bgra).hexdigest(),
+        }
+        return key
+
+    def latest_frame_meta(self) -> dict | None:
+        return self._latest_meta
 
     def read_frame(self, key: tuple[int, int]) -> dict | None:
         if not self.available:

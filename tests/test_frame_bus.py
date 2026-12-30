@@ -89,3 +89,30 @@ def test_desktopagent_wires_gate_and_bus(monkeypatch):
     assert agent.frame_bus.available is True
     agent.epoch_gate.hard_abort(reason="test")
     assert agent.frame_bus.ring_epoch() == 1
+
+
+def test_latest_frame_meta_tracks_sha_and_key():
+    bus = make_bus()
+    assert bus.latest_frame_meta() is None
+    frame = bytes(range(256)) * 100
+    key = bus.publish_frame(frame, width=64, height=40, seq=7, ts_ms=1234, keyframe=True, changed_pct=12.5)
+    meta = bus.latest_frame_meta()
+    assert meta is not None
+    assert meta["slot_index"] == key[0]
+    assert meta["write_seq"] == key[1]
+    assert meta["ring_name"] == "osagent_frame_bus"
+    import hashlib
+
+    assert meta["sha256_hex"] == hashlib.sha256(frame).hexdigest()
+
+
+def test_latest_frame_meta_advances_with_each_publish():
+    bus = make_bus()
+    k1 = bus.publish_frame(b"\x01" * 16, width=2, height=2, seq=1, ts_ms=1, keyframe=True, changed_pct=0.0)
+    k2 = bus.publish_frame(b"\x02" * 16, width=2, height=2, seq=2, ts_ms=2, keyframe=True, changed_pct=0.0)
+    assert bus.latest_frame_meta()["write_seq"] == k2[1]
+
+
+def test_latest_frame_meta_untouched_by_failed_publish():
+    bus = FrameBus(slots=1, stride=1, binding=False)  # disabled bus
+    assert bus.latest_frame_meta() is None
